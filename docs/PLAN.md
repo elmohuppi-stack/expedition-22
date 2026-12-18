@@ -1,0 +1,92 @@
+# Entwicklungsplan
+
+Die Zeitangaben sind grobe Planungswerte für einen fokussierten, KI-gestützten Entwicklungsprozess – keine Zusagen. Der größte Risikofaktor ist nicht die Technik, sondern die **Menge an Inhalten** (Gegner, Gebiete, Animationen, Texte).
+
+## Stand heute: vertikaler Prototyp (Phase 0)
+
+Dieser Prototyp beweist das komplette Spielprinzip in **einem** Gebiet (Grenzdorf + verwunschener Wald), komplett aus Code-Geometrie – ohne Blender-Assets.
+
+| Bereich | Umgesetzt im Prototyp |
+| --- | --- |
+| Erkundung | Third-Person-Kamera (Maus ziehen, Mausrad), WASD, Springen, Kollision, Figurenwechsel mit Tab |
+| Welt | Klötzchen-Diorama, Dorf, Wald, Ruine, Schrein, versteckter Pfad, Boss-Lichtung, Graue Flut → Farbe nach dem Boss |
+| Interaktion | Kisten/Fässer zerschlagen (Taler, Kristalle), Truhen, NPCs, Figurenfähigkeiten (Mauer, Barriere, Pfad) |
+| Kampf | Eigene Kampfbühne, Tempo-Reihenfolge, Energie, Timing-Angriff, Ausweichen/Parieren/Blocken, Schwächen & Schilde, Kombos, Tränke |
+| Gruppe | 3 spielbare Figuren, Rekrutierung, Level, Werte, neue Fähigkeiten durch Level |
+| Gegner | 5 Gegnertypen + Boss Moosbart mit Spezialmechanik |
+| Wirtschaft | Händlerin (Tränke), Schmied (Waffenstufen gegen Taler + Kristalle) |
+| Quests | 10 Quests mit Journal |
+| Speicher | Automatisches Speichern in LocalStorage, „Fortsetzen“ im Titelbildschirm |
+| Sound | Synthetische Effekte über die Web Audio API |
+
+## Phasen bis zum ersten runden MVP
+
+| Phase | Inhalt | Aufwand | Ergebnis |
+| --- | --- | --- | --- |
+| 1 | Bewegung, Kamera, erste 3D-Welt | 1–2 Wochen | ✅ im Prototyp enthalten, Feinschliff: Kamera-Kollision, Steuerung per Gamepad |
+| 2 | Figuren, Gegner, Kampfsystem | 2–3 Wochen | ✅ Kern enthalten; offen: echte GLB-Modelle, bessere Animationen, Status-Effekte (Gift, Brand) |
+| 3 | Gruppe, Inventar, Fähigkeiten | 2–3 Wochen | ✅ Grundlage enthalten; offen: Ausrüstungsslots, Fähigkeitenbaum, Accessoires |
+| 4 | Quests, Dialoge, Spielgebiete | 3–4 Wochen | Teilweise; offen: Dialogsystem mit Verzweigungen, Gebietswechsel/Level-Loader, Gebiet 3 |
+| 5 | Bosse, Balancing, Sound, Polishing | 2–4 Wochen | Offen: Musik, Partikel, Kamerafahrten, Balancing mit Testspielern |
+
+Summe: ca. **10–16 Wochen** bis zu einem kleinen, runden Spiel mit 2–3 Gebieten.
+
+## Nächste konkrete Schritte (Backlog, priorisiert)
+
+1. **Playtest-Runde** mit 3–5 Personen: Werden Parieren und Timing ohne Erklärung verstanden? Zu schwer, zu leicht?
+2. **Level-Loader**: Gebiete als Datendateien (JSON) statt Code; Gebietswechsel mit Entladen der alten Szene.
+3. **Asset-Pipeline**: Ein Basis-Figurenmodell in Blender (GLB) mit Skelett, austauschbare Köpfe/Frisuren/Rüstungen.
+4. **TypeScript-Migration** der Datenmodelle (Charaktere, Gegner, Items), sobald die Strukturen stabil sind.
+5. **Lager zwischen den Gebieten**: Gruppe wählen, Vorräte packen, Lager ausbauen.
+6. **Gebiet 3 – die versunkene Stadt** mit Erfinder Tüftel und Wasser-/Maschinenrätseln.
+7. **Musik**: ein Thema pro Gebiet, eigenes Kampf- und Bossthema.
+8. **Physik mit Rapier** nur dort, wo Rätsel sie brauchen (schiebbare Kisten, Wippen).
+
+## Architektur
+
+```
+src/
+├── main.js              Einstieg: Titelbildschirm, Spielstart
+├── engine/
+│   ├── Game.js          Zustandsmaschine (Erkunden / Kampf / Dialog / Menü), Spielschleife
+│   ├── Input.js         Tastatur, Maus, Tasten-„Flanken“
+│   ├── Audio.js         Synthetische Soundeffekte (Web Audio)
+│   └── Tween.js         Kleine Animationshilfen
+├── world/
+│   ├── World.js         Aufbau von Dorf, Wald, Ruine, Boss-Lichtung; Kollision; Farbwechsel
+│   ├── Props.js         Bäume, Pilze, Häuser, Kisten, Truhen, Klötzchen-Boden
+│   └── Explorer.js      Spielersteuerung, Kamera, Interaktionen, Gegner-Patrouillen
+├── characters/
+│   ├── Figure.js        Spielzeugfiguren-Baukasten + Gegnermodelle
+│   └── Party.js         Gruppe, Level, Werte, Ausrüstung
+├── combat/
+│   ├── Combat.js        Kampfbühne, Rundenablauf, Schaden, Schwächen, Kombos
+│   ├── Timing.js        Timing-Leiste (Angriff) und Verteidigungsring (Parieren)
+│   └── EnemyAI.js       Zielwahl und Angriffsmuster der Gegner
+├── data/
+│   ├── characters.js    Figuren, Fähigkeiten, Kombos
+│   ├── enemies.js       Gegnertypen, Schwächen, Angriffsmuster
+│   ├── items.js         Gegenstände, Shop, Schmied
+│   └── quests.js        Quests
+├── state/
+│   └── Save.js          Spielstand, LocalStorage
+└── ui/
+    ├── UI.js            HUD, Dialoge, Menüs, Journal, Shop
+    └── style.css
+```
+
+### Leitprinzipien
+
+- **Daten statt Code** für Inhalte: neue Gegner, Fähigkeiten und Quests sind Einträge in `src/data/`.
+- **Ein Zustand, ein Speicherort**: alles, was gespeichert wird, liegt in `state` (siehe `Save.js`).
+- **Kampf in eigener Szene**: Erkundungsszene und Kampfbühne sind getrennt; der Wechsel ist billig und robust.
+- **Keine Abhängigkeit außer Three.js**, bis ein echter Bedarf entsteht.
+
+## Risiken
+
+| Risiko | Gegenmaßnahme |
+| --- | --- |
+| Inhaltsmenge (Modelle, Gegner, Texte) | Baukasten-Figuren, wiederverwendbare Gegnerbasis, wenige, aber besondere Gegner |
+| Timing fühlt sich im Browser unfair an | Fenster großzügig, visuelle + akustische Hinweise, Einstellbare Schwierigkeit |
+| Markenrecht (Playmobil, LEGO, Expedition 33) | Eigene Namen, eigene Geschichte, eigene Modelle; Marken nie im Spiel nennen |
+| Scope Creep | Jedes Gebiet erst nach Playtest des vorherigen |

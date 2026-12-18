@@ -1,0 +1,287 @@
+import { h, bar } from './dom.js';
+import { CHARACTERS, ELEMENTS } from '../data/characters.js';
+import { ITEMS, SHOP, SMITH_COSTS, WEAPON_BONUS } from '../data/items.js';
+import { QUESTS } from '../data/quests.js';
+import { statsOf, hpOf, skillsOf, xpForNext } from '../characters/Party.js';
+import { sfx } from '../engine/Audio.js';
+
+const CONFIRM = ['Enter', 'Space', 'KeyE'];
+const CLOSE = ['Escape', 'Backspace', 'KeyQ'];
+
+/** HUD, Dialoge und Menüs als HTML über dem 3D-Canvas. */
+export class UI {
+  constructor(game, root) {
+    this.game = game;
+    this.root = root;
+    this.active = null;
+    this.hud = h('div.hud.hidden', {},
+      (this.partyEl = h('div.hud-party')),
+      (this.moneyEl = h('div.hud-money')),
+      (this.questEl = h('div.hud-quest')),
+      h('div.hud-keys', {}, 'WASD laufen · Umschalt rennen · Leertaste springen · F schlagen · E interagieren · Tab Figur · J Journal · I Gruppe · Esc Menü · Maus ziehen: Kamera'),
+    );
+    this.promptEl = h('div.prompt.hidden');
+    this.toasts = h('div.toasts');
+    this.wipeEl = h('div.wipe');
+    this.root.append(this.hud, this.promptEl, this.toasts, this.wipeEl);
+  }
+
+  get state() {
+    return this.game.state;
+  }
+
+  update(inp) {
+    this.active?.update(inp);
+  }
+
+  /* ------------------------------ HUD ------------------------------ */
+
+  showHud(v) {
+    this.hud.classList.toggle('hidden', !v);
+    if (!v) this.prompt(null);
+  }
+
+  refresh() {
+    const s = this.state;
+    this.partyEl.replaceChildren(...s.party.map((id) => {
+      const c = CHARACTERS[id];
+      const st = statsOf(s, id);
+      const hp = hpOf(s, id);
+      return h('div.hud-member' + (s.leader === id ? '.leader' : ''), { style: { '--c': c.color } },
+        h('div.hud-name', {}, `${c.emoji} ${c.name}`, h('span.lvl', {}, `Lv ${s.members[id].lvl}`)),
+        bar(hp, st.maxHp, 'hp'),
+        h('div.hud-hp', {}, `${hp}/${st.maxHp}`));
+    }));
+    this.moneyEl.replaceChildren(h('span', {}, `🪙 ${s.coins}`), h('span', {}, `💎 ${s.crystals}`), h('span', {}, `🧪 ${s.items.heiltrank || 0}`));
+    const open = QUESTS.filter((q) => q.visible(s) && s.quests[q.id] !== 'done');
+    const main = open.find((q) => q.main) || open[0];
+    this.questEl.replaceChildren(...(main ? [h('div.qt-title', {}, main.main ? '★ ' + main.title : main.title), h('div.qt-desc', {}, main.desc + (main.progress ? ` (${main.progress(s)})` : ''))] : [h('div.qt-title', {}, 'Alle Aufgaben erledigt!')]));
+  }
+
+  prompt(text) {
+    if (text === this.lastPrompt) return;
+    this.lastPrompt = text;
+    this.promptEl.classList.toggle('hidden', !text);
+    if (text) this.promptEl.textContent = text;
+  }
+
+  toast(text, cls = '') {
+    const t = h('div.toast' + (cls ? '.' + cls : ''), {}, text);
+    this.toasts.append(t);
+    setTimeout(() => t.classList.add('out'), 2600);
+    setTimeout(() => t.remove(), 3100);
+  }
+
+  wipe(cover) {
+    this.wipeEl.classList.toggle('on', cover);
+    return new Promise((r) => setTimeout(r, 380));
+  }
+
+  /* ------------------------------ Titel ------------------------------ */
+
+  title({ hasSave, onNew, onContinue }) {
+    const easy = h('input', { type: 'checkbox', id: 'easy' });
+    const el = h('div.title-screen', {},
+      h('div.title-card', {},
+        h('div.title-kicker', {}, 'Ein Spielzeug-Abenteuer'),
+        h('h1', {}, 'Die vergessene Expedition'),
+        h('p.title-sub', {}, 'Vor 22 Jahren verschwand die Expedition, die die Graue Flut aufhalten sollte. Jetzt bist du dran.'),
+        h('div.title-buttons', {},
+          hasSave ? h('button.btn.primary', { onclick: () => { el.remove(); onContinue(); } }, 'Fortsetzen') : null,
+          h('button.btn' + (hasSave ? '' : '.primary'), { onclick: () => { el.remove(); onNew(easy.checked); } }, hasSave ? 'Neues Spiel (überschreibt)' : 'Neues Spiel'),
+        ),
+        h('label.title-easy', {}, easy, ' Entspannter Modus – größere Timing-Fenster, weniger Schaden'),
+        h('div.title-controls', {},
+          h('div', {}, h('b', {}, 'Erkunden: '), 'WASD · Maus ziehen · F schlagen · E sprechen · Tab Figur wechseln'),
+          h('div', {}, h('b', {}, 'Kämpfen: '), 'Leertaste im goldenen Feld · Ring: Leertaste parieren, Umschalt ausweichen')),
+      ),
+      h('div.title-foot', {}, 'Prototyp · Three.js · Alle Figuren und Welten sind eigene Entwürfe'),
+    );
+    this.root.append(el);
+  }
+
+  /* ------------------------------ Dialog ------------------------------ */
+
+  dialog(lines) {
+    return new Promise((resolve) => {
+      let i = 0;
+      const who = h('div.dlg-who');
+      const text = h('div.dlg-text');
+      const next = h('div.dlg-next', {}, 'Weiter ▸ (E / Leertaste)');
+      const box = h('div.dialog', { onclick: () => advance() }, who, text, next);
+      this.root.append(box);
+      const show = () => {
+        const [w, t] = lines[i];
+        const c = Object.values(CHARACTERS).find((ch) => ch.name === w);
+        who.textContent = w === 'System' ? '★' : w;
+        who.style.background = c ? c.color : w === 'System' ? '#e8a33d' : '#6b4a2b';
+        text.textContent = t;
+        sfx.play('tick');
+      };
+      const advance = () => {
+        i++;
+        if (i >= lines.length) {
+          this.active = null;
+          box.remove();
+          resolve();
+        } else show();
+      };
+      show();
+      let armed = 0;
+      this.active = { update: (inp) => { if (++armed > 8 && inp.wasPressed(...CONFIRM)) advance(); } };
+    });
+  }
+
+  /* ------------------------------ Panels ------------------------------ */
+
+  panel(title, build, { wide = false } = {}) {
+    return new Promise((resolve) => {
+      const body = h('div.panel-body');
+      const close = () => {
+        this.active = null;
+        el.remove();
+        sfx.play('back');
+        resolve();
+      };
+      const el = h('div.panel-wrap', {}, h('div.panel' + (wide ? '.wide' : ''), {},
+        h('div.panel-head', {}, h('h2', {}, title), h('button.btn.small', { onclick: close }, 'Schließen (Esc)')),
+        body));
+      const rebuild = () => body.replaceChildren(...build(rebuild));
+      rebuild();
+      this.root.append(el);
+      let armed = 0;
+      this.active = { update: (inp) => { if (++armed > 5 && inp.wasPressed(...CLOSE, 'KeyJ', 'KeyI')) close(); } };
+    });
+  }
+
+  shop() {
+    return this.panel('Pias Trankstand', (rebuild) => {
+      const s = this.state;
+      return [
+        h('p.muted', {}, `Du hast 🪙 ${s.coins} Taler.`),
+        ...SHOP.map((id) => {
+          const it = ITEMS[id];
+          const can = s.coins >= it.price;
+          return h('div.row', {},
+            h('div.row-main', {}, h('b', {}, `${it.icon} ${it.name}`), h('span.muted', {}, ` – ${it.desc} (im Gepäck: ${s.items[id] || 0})`)),
+            h('button.btn.small' + (can ? '' : '.disabled'), {
+              onclick: () => {
+                if (!can) return sfx.play('miss');
+                s.coins -= it.price;
+                s.items[id] = (s.items[id] || 0) + 1;
+                sfx.play('coin');
+                this.game.afterChange();
+                rebuild();
+              },
+            }, `Kaufen · ${it.price} 🪙`));
+        }),
+      ];
+    });
+  }
+
+  smith() {
+    return this.panel('Bernds Schmiede', (rebuild) => {
+      const s = this.state;
+      return [
+        h('p.muted', {}, `Jede Stufe: +${WEAPON_BONUS * 100} % Angriff und Magie. Du hast 🪙 ${s.coins} und 💎 ${s.crystals}.`),
+        ...s.party.map((id) => {
+          const c = CHARACTERS[id];
+          const tier = s.members[id].weapon;
+          const cost = SMITH_COSTS[tier];
+          const can = cost && s.coins >= cost.coins && s.crystals >= cost.crystals;
+          return h('div.row', {},
+            h('div.row-main', {}, h('b', {}, `${c.emoji} ${c.name}: ${c.weaponNames[tier]}`), h('span.muted', {}, cost ? ` → ${c.weaponNames[tier + 1]}` : ' (Meisterstück!)')),
+            cost ? h('button.btn.small' + (can ? '' : '.disabled'), {
+              onclick: () => {
+                if (!can) return sfx.play('miss');
+                s.coins -= cost.coins;
+                s.crystals -= cost.crystals;
+                s.members[id].weapon++;
+                s.stats.upgrades++;
+                sfx.play('levelup');
+                this.toast(`⚒️ ${c.name} erhält ${c.weaponNames[tier + 1]}!`);
+                this.game.afterChange();
+                rebuild();
+              },
+            }, `${cost.coins} 🪙 + ${cost.crystals} 💎`) : null);
+        }),
+      ];
+    });
+  }
+
+  journal() {
+    return this.panel('Journal', () => {
+      const s = this.state;
+      const visible = QUESTS.filter((q) => q.visible(s));
+      const open = visible.filter((q) => s.quests[q.id] !== 'done');
+      const done = visible.filter((q) => s.quests[q.id] === 'done');
+      const row = (q, isDone) => h('div.quest' + (isDone ? '.done' : ''), {},
+        h('div.q-title', {}, (isDone ? '✔ ' : q.main ? '★ ' : '• ') + q.title + (q.progress && !isDone ? ` (${q.progress(s)})` : '')),
+        h('div.q-desc', {}, q.desc));
+      return [
+        h('h3', {}, 'Offen'), ...(open.length ? open.map((q) => row(q, false)) : [h('p.muted', {}, 'Nichts mehr offen.')]),
+        h('h3', {}, 'Erledigt'), ...(done.length ? done.map((q) => row(q, true)) : [h('p.muted', {}, 'Noch nichts.')]),
+        h('p.muted', {}, `Kämpfe: ${s.stats.battles} · Paraden: ${s.stats.parries} · Kisten: ${s.stats.broken}`),
+      ];
+    });
+  }
+
+  partyMenu() {
+    return this.panel('Gruppe', (rebuild) => {
+      const s = this.state;
+      const potions = ['heiltrank', 'grosstrank'].filter((id) => s.items[id] > 0);
+      return s.party.map((id) => {
+        const c = CHARACTERS[id];
+        const m = s.members[id];
+        const st = statsOf(s, id);
+        const hp = hpOf(s, id);
+        return h('div.member-card', { style: { '--c': c.color } },
+          h('div.mc-head', {}, h('b', {}, `${c.emoji} ${c.name}`), h('span.muted', {}, ` ${c.role} · Level ${m.lvl} · EP ${m.xp}/${xpForNext(m.lvl)}`)),
+          h('div.mc-hp', {}, bar(hp, st.maxHp, 'hp'), h('span', {}, `${hp}/${st.maxHp} LP`)),
+          h('div.mc-stats', {}, `Angriff ${st.atk} · Magie ${st.mag} · Verteidigung ${st.def} · Tempo ${st.spd} · Waffe: ${c.weaponNames[m.weapon]}`),
+          h('div.mc-skills', {}, h('b', {}, 'Fähigkeiten: '), skillsOf(s, id).map((k) => `${k.name}${k.element ? ' ' + ELEMENTS[k.element].icon : ''} (${k.cost}⚡)`).join(' · ') || '–'),
+          h('div.mc-skills.muted', {}, `Nächste: ${c.skills.filter((k) => k.lvl > m.lvl).map((k) => `${k.name} (Lv ${k.lvl})`).join(', ') || 'alle gelernt'}`),
+          h('div.mc-skills', {}, h('b', {}, 'In der Welt: '), c.worldSkill),
+          h('div.mc-actions', {},
+            ...potions.map((pid) => h('button.btn.small' + (hp >= st.maxHp ? '.disabled' : ''), {
+              onclick: () => {
+                if (hp >= st.maxHp) return;
+                s.items[pid]--;
+                m.hp = Math.min(st.maxHp, hp + ITEMS[pid].heal);
+                if (m.hp >= st.maxHp) m.hp = null;
+                sfx.play('heal');
+                this.game.afterChange();
+                rebuild();
+              },
+            }, `${ITEMS[pid].icon} ${ITEMS[pid].name} (${s.items[pid]})`))));
+      });
+    }, { wide: true });
+  }
+
+  pause() {
+    return this.panel('Pause', (rebuild) => [
+      h('p', {}, 'Der Spielstand wird automatisch gespeichert.'),
+      h('div.title-buttons', {},
+        h('button.btn', { onclick: () => { this.game.save(true); rebuild(); } }, 'Jetzt speichern'),
+        h('button.btn', { onclick: () => { const m = sfx.toggleMute(); this.toast(m ? 'Ton aus' : 'Ton an'); } }, 'Ton an/aus (M)'),
+        h('button.btn', { onclick: () => { this.state.settings.easy = !this.state.settings.easy; this.game.save(); rebuild(); } }, `Entspannter Modus: ${this.state.settings.easy ? 'an' : 'aus'}`),
+      ),
+      h('h3', {}, 'Steuerung'),
+      h('ul.controls', {},
+        h('li', {}, 'WASD / Pfeiltasten – laufen, Umschalt – rennen, Leertaste – springen'),
+        h('li', {}, 'Maus ziehen / ←→ – Kamera drehen, Mausrad – Zoom'),
+        h('li', {}, 'F – schlagen (Kisten, Überraschungsangriff), E – sprechen / benutzen'),
+        h('li', {}, 'Tab – Figur an der Spitze wechseln (Ritter: Mauern, Magierin: Barrieren, Waldläuferin: Spuren)'),
+        h('li', {}, 'Kampf: Menü mit Maus, 1–9 oder Pfeilen + Enter; Leertaste im goldenen Feld für Bonusschaden'),
+        h('li', {}, 'Verteidigung: Leertaste = Parieren (eng, Gegenangriff), Umschalt = Ausweichen (leichter)')),
+    ]);
+  }
+
+  ending() {
+    return this.panel('Kapitel 1 abgeschlossen', () => [
+      h('p', {}, 'Der Wald hat seine Farben zurück. Moosbart sitzt friedlich auf seiner Lichtung und schnitzt Holzfiguren.'),
+      h('p', {}, 'Doch in seiner Höhle lag ein Tagebuch der 22. Expedition: „Wir folgen dem Grau nach Osten, zur versunkenen Stadt.“'),
+      h('p.muted', {}, 'Ende des Prototyps. Du kannst weiter erkunden, Truhen suchen und Waffen verbessern.'),
+    ]);
+  }
+}
