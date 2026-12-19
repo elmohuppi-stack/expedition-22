@@ -4,6 +4,7 @@ import { ITEMS, SHOP, SMITH_COSTS, WEAPON_BONUS } from '../data/items.js';
 import { QUESTS } from '../data/quests.js';
 import { statsOf, hpOf, skillsOf, xpForNext } from '../characters/Party.js';
 import { sfx } from '../engine/Audio.js';
+import { speech } from '../engine/Speech.js';
 
 const CONFIRM = ['Enter', 'Space', 'KeyE'];
 const CLOSE = ['Escape', 'Backspace', 'KeyQ'];
@@ -117,11 +118,13 @@ export class UI {
         who.style.background = c ? c.color : w === 'System' ? '#e8a33d' : '#6b4a2b';
         text.textContent = t;
         sfx.play('tick');
+        speech.say(w, t);
       };
       const advance = () => {
         i++;
         if (i >= lines.length) {
           this.active = null;
+          speech.stop();
           box.remove();
           resolve();
         } else show();
@@ -263,7 +266,7 @@ export class UI {
       h('p', {}, 'Der Spielstand wird automatisch gespeichert.'),
       h('div.title-buttons', {},
         h('button.btn', { onclick: () => { this.game.save(true); rebuild(); } }, 'Jetzt speichern'),
-        h('button.btn', { onclick: () => { const m = sfx.toggleMute(); this.toast(m ? 'Ton aus' : 'Ton an'); } }, 'Ton an/aus (M)'),
+        h('button.btn', { onclick: () => { const m = sfx.toggleMute(); if (m) speech.stop(); this.toast(m ? 'Ton aus' : 'Ton an'); } }, 'Ton an/aus (M)'),
         h('button.btn', { onclick: () => { this.state.settings.easy = !this.state.settings.easy; this.game.save(); rebuild(); } }, `Entspannter Modus: ${this.state.settings.easy ? 'an' : 'aus'}`),
         // Relativ zur Spiel-Adresse (/games/expedition/): zwei Ordner höher liegt die Spielesammlung mit allen Spielen
         h('a.btn', { href: '../../', onclick: () => this.game.save() }, 'Zur Spieleübersicht'),

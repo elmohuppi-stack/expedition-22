@@ -78,7 +78,7 @@ Jedes Gebiet hat: einen offensichtlichen Hauptweg, einen schwereren Nebenweg mit
 
 ## Was wir bewusst nicht tun
 
-Keine Open World, keine Multiplayer-Funktion, keine realistische Physik, keine Sprachausgabe, keine Gesichtsanimation, keine hundert Gegnertypen.
+Keine Open World, keine Multiplayer-Funktion, keine realistische Physik, keine eingesprochenen Sprachaufnahmen, keine Gesichtsanimation, keine hundert Gegnertypen. Dialoge werden dagegen mit den Stimmen des Systems (Web Speech API) vorgelesen, jeder Sprecher mit eigener Stimmfarbe.
 
 ## Erfolgskriterium für das MVP
 

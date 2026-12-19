@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Input } from './Input.js';
 import { Tweens } from './Tween.js';
 import { sfx } from './Audio.js';
+import { speech } from './Speech.js';
 import { World } from '../world/World.js';
 import { Explorer } from '../world/Explorer.js';
 import { gebiet, gebietOf } from '../data/gebiete.js';
@@ -146,7 +147,11 @@ export class Game {
         if (inp.wasPressed('KeyJ')) this.openMenu(() => this.ui.journal());
         else if (inp.wasPressed('KeyI')) this.openMenu(() => this.ui.partyMenu());
         else if (inp.wasPressed('Escape')) this.openMenu(() => this.ui.pause());
-        if (inp.wasPressed('KeyM')) this.ui.toast(sfx.toggleMute() ? 'Ton aus' : 'Ton an');
+        if (inp.wasPressed('KeyM')) {
+          const m = sfx.toggleMute();
+          if (m) speech.stop();
+          this.ui.toast(m ? 'Ton aus' : 'Ton an');
+        }
         break;
       case 'dialog':
       case 'menu':

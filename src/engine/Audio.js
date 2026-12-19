@@ -87,6 +87,10 @@ const SOUNDS = {
   door: () => { noise({ dur: 0.5, vol: 0.4, freq: 250 }); tone({ freq: 90, to: 50, dur: 0.4, type: 'sawtooth', vol: 0.12 }); },
 };
 
+export function isMuted() {
+  return muted;
+}
+
 export const sfx = {
   play(name) {
     try { SOUNDS[name]?.(); } catch { /* Audio ist optional */ }
