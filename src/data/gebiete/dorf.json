@@ -1,0 +1,12 @@
+{
+  "id": "dorf",
+  "name": "Grenzdorf",
+  "BOUNDS": { "minX": -46, "maxX": 46, "minZ": 26, "maxZ": 58 },
+  "GROUND": { "minZ": 0, "maxZ": 58 },
+  "gate": {
+    "to": "wald",
+    "halfWidth": 2.5,
+    "zBelow": 27,
+    "spawn": { "x": 0, "z": 26 }
+  }
+}
