@@ -183,6 +183,9 @@ export class Explorer {
     this.cam.dist = clamp(this.cam.dist + inp.mouse.wheel * 0.8, 5, 18);
     if (inp.isDown('ArrowLeft')) this.cam.yaw += dt * 2;
     if (inp.isDown('ArrowRight')) this.cam.yaw -= dt * 2;
+    // Gamepad: rechter Stick dreht und neigt die Kamera
+    this.cam.yaw -= inp.pad.rx * dt * 2.5;
+    this.cam.pitch = clamp(this.cam.pitch + inp.pad.ry * dt * 1.2, 0.15, 1.25);
 
     // Bewegung: A/D drehen die Figur, W/S laufen in Blickrichtung.
     // W zusammen mit A/D ergibt einen Bogen – so geht man schräg.
@@ -191,6 +194,9 @@ export class Explorer {
     if (inp.isDown('KeyD')) turn -= 1;
     if (inp.isDown('KeyW', 'ArrowUp')) fwd += 1;
     if (inp.isDown('KeyS', 'ArrowDown')) fwd -= 1;
+    // Gamepad: linker Stick läuft und dreht analog (nach oben = vor, nach links = drehen)
+    turn = clamp(turn - inp.pad.lx, -1, 1);
+    fwd = clamp(fwd - inp.pad.ly, -1, 1);
     this.facing += turn * TURN_SPEED * dt;
     // Maus/Trackpad: Rechtsziehen oder seitliches Wischen dreht ebenfalls (nach rechts = negativ)
     this.facing -= inp.mouse.turnX * TURN_PER_PIXEL;
@@ -236,19 +242,25 @@ export class Explorer {
     if (inp.wasPressed('Tab')) this.cycleLeader();
     this.updateInteraction(inp.wasPressed('KeyE', 'Enter'));
 
-    this.updateCamera();
+    this.updateCamera(dt);
     this.state.pos.x = this.pos.x;
     this.state.pos.z = this.pos.z;
   }
 
-  updateCamera() {
+  updateCamera(dt = 0) {
     const c = this.cam;
     const tgt = new THREE.Vector3(this.pos.x, 1.4 + this.y * 0.5, this.pos.z);
-    this.camera.position.set(
+    const want = new THREE.Vector3(
       tgt.x + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist,
       tgt.y + Math.sin(c.pitch) * c.dist,
       tgt.z + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist,
     );
+    // Hindernisse (Bäume, Mauern, Häuser) schieben die Kamera näher an die Figur.
+    // Sie springt sofort heran und gleitet danach langsam wieder zurück.
+    const free = this.world.cameraClearance(tgt, want);
+    const prev = this.camFree ?? 1;
+    this.camFree = free < prev ? free : Math.min(free, prev + dt * 3);
+    this.camera.position.lerpVectors(tgt, want, this.camFree);
     this.camera.lookAt(tgt);
     this.world.followSun(this.pos.x, this.pos.z);
     this.world.updateAtmosphere(this.pos.x, this.pos.z);

@@ -265,6 +265,8 @@ export class UI {
         h('button.btn', { onclick: () => { this.game.save(true); rebuild(); } }, 'Jetzt speichern'),
         h('button.btn', { onclick: () => { const m = sfx.toggleMute(); this.toast(m ? 'Ton aus' : 'Ton an'); } }, 'Ton an/aus (M)'),
         h('button.btn', { onclick: () => { this.state.settings.easy = !this.state.settings.easy; this.game.save(); rebuild(); } }, `Entspannter Modus: ${this.state.settings.easy ? 'an' : 'aus'}`),
+        // Relativ zur Spiel-Adresse: ein Ordner höher liegt die Spieleübersicht
+        h('a.btn', { href: '../', onclick: () => this.game.save() }, 'Zur Spieleübersicht'),
       ),
       h('h3', {}, 'Steuerung'),
       h('ul.controls', {},
@@ -272,6 +274,7 @@ export class UI {
         h('li', {}, 'Klick ins Spiel – Maus fangen: Mausbewegung dreht die Figur, die Kamera folgt. ESC – Maus freigeben und Menü'),
         h('li', {}, 'Ohne gefangene Maus: Maus ziehen / ←→ – Kamera drehen, rechte Maustaste ziehen oder Trackpad seitlich wischen – Figur drehen'),
         h('li', {}, 'Mausrad – Zoom'),
+        h('li', {}, 'Gamepad: linker Stick laufen · rechter Stick Kamera · A bestätigen/sprechen · X springen/parieren · B zurück · Y schlagen · RT rennen/ausweichen · LB Gruppe · RB Figur wechseln · Select Journal · Start Pause'),
         h('li', {}, 'F – schlagen (Kisten, Überraschungsangriff), E – sprechen / benutzen'),
         h('li', {}, 'Tab – Figur an der Spitze wechseln (Ritter: Mauern, Magierin: Barrieren, Waldläuferin: Spuren)'),
         h('li', {}, 'Kampf: Menü mit Maus, 1–9 oder Pfeilen + Enter; Leertaste im goldenen Feld für Bonusschaden'),

@@ -104,6 +104,40 @@ export class World {
     return !this.isWater(x, z);
   }
 
+  /**
+   * Kamera-Kollision: Wie weit darf die Kamera auf dem Weg von `from` (Figur) nach `to`
+   * (Kamera) gehen, bevor ein Hindernis im Weg steht? Gibt 0..1 zurück (1 = frei).
+   * Der Bereich direkt um die Figur wird ignoriert, sonst klemmt die Kamera bei Bäumen am Spieler.
+   */
+  cameraClearance(from, to, margin = 0.35) {
+    const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.01) return 1;
+    const steps = Math.ceil(len / 0.25);
+    const near = 0.8;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      if (t * len < near) continue;
+      if (this.blockedAt(from.x + dx * t, from.y + dy * t, from.z + dz * t, margin)) {
+        return Math.max(0, (i - 1) / steps);
+      }
+    }
+    return 1;
+  }
+
+  /** Liegt der Punkt (x, y, z) in einem Hindernis, das höher ist als der Punkt? */
+  blockedAt(x, y, z, m) {
+    for (const c of this.colliders) {
+      if (!c.active || y > c.h) continue;
+      if (c.type === 'circle') {
+        if (Math.hypot(x - c.x, z - c.z) < c.r + m) return true;
+      } else if (x > c.minX - m && x < c.maxX + m && z > c.minZ - m && z < c.maxZ + m) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Schiebt einen Kreis (Spieler/Gegner) aus allen Hindernissen heraus. */
   resolve(pos, r, y = 0) {
     for (const c of this.colliders) {

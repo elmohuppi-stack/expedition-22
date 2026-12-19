@@ -40,6 +40,11 @@ npm run preview    # lokale Vorschau des Builds
 
 Alle Tasten lassen sich auch mit der Maus bedienen (Menüs anklicken, Zielmarker anklicken).
 
+**Gamepad** (Standard-Belegung, z. B. Xbox- oder PlayStation-Controller im Browser):
+linker Stick laufen und drehen · rechter Stick Kamera · D-Pad wie Pfeiltasten · A bestätigen, sprechen, angreifen ·
+B zurück · X springen, parieren · Y schlagen · RT rennen, ausweichen · LB Gruppe · RB Figur wechseln ·
+Select Journal · Start Pause. Der Controller muss vor dem Start mit einem Tastendruck „aufgeweckt“ werden.
+
 ## Spielprinzip
 
 - **Erkunden:** Offene Wege, versteckte Pfade, Kisten und Fässer zum Zerschlagen, Truhen, Farbkristalle.
