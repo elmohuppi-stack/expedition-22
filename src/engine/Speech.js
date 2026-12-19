@@ -1,13 +1,13 @@
 /**
- * Sprachausgabe für Dialogzeilen über die eingebaute Web Speech API (speechSynthesis).
- * Keine Audiodateien, keine Schlüssel: Die Stimmen kommen vom System bzw. Browser.
+ * Sprachausgabe für Dialogzeilen.
  *
- * Jeder Sprecher bekommt einen Stimmwunsch sowie Tonhöhe und Tempo, damit sich die Figuren
- * auch dann unterscheiden, wenn das System nur wenige deutsche Stimmen hat. Ist der
- * Wunsch nicht verfügbar, wird eine deutsche Stimme über den Namen des Sprechers gewählt.
+ * Hauptweg: vorab mit Gemini-TTS erzeugte MP3s unter public/audio/dialog/ (siehe scripts/vertonen.mjs).
+ * Fehlt eine Datei, spricht die eingebaute Web Speech API (speechSynthesis) als Notlösung.
  */
 import { isMuted } from './Audio.js';
+import { dialogKey } from '../data/dialogKey.js';
 
+// Notlösung: Browser-Stimmen mit Tonhöhe und Tempo pro Sprecher
 const PROFILES = {
   Konrad:    { voice: 'Markus',  pitch: 0.85, rate: 1.0 },
   Hilde:     { voice: 'Petra',   pitch: 1.1,  rate: 1.0 },
@@ -22,7 +22,9 @@ const PROFILES = {
 const DEFAULT_PROFILE = { voice: null, pitch: 1.0, rate: 1.0 };
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
-let current = null; // Utterance-Referenz, sonst räumt der Browser sie zu früh ab
+const BASE = import.meta.env.BASE_URL; // './' – relativ zur Seite, wie im Build
+let audioEl = null; // laufende MP3; eine Referenz halten, sonst bricht die Wiedergabe ab
+let utter = null;   // laufende Browser-Stimme, aus demselben Grund gehalten
 
 // Spaß-Stimmen des Systems (macOS) – für Dialoge ungeeignet
 const NOVELTY = /grandma|grandpa|grumpy|bad news|good news|bubbles|boing|albert|bells|cellos|organ|trinoids|zarvox|superstar|wobble|jester|whisper|hysterical|princess|deranged|pipe/i;
@@ -45,28 +47,45 @@ function pickVoice(speaker, profile) {
   return voices[hash % voices.length];
 }
 
+function speakWithBrowser(speaker, text) {
+  if (!synth || isMuted()) return;
+  const profile = PROFILES[speaker] || DEFAULT_PROFILE;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'de-DE';
+  u.pitch = profile.pitch;
+  u.rate = profile.rate;
+  u.volume = 1;
+  const voice = pickVoice(speaker, profile);
+  if (voice) u.voice = voice;
+  utter = u;
+  u.onend = u.onerror = () => { if (utter === u) utter = null; };
+  synth.speak(u);
+}
+
 export const speech = {
   /** Spricht eine Zeile. Vorherige Äußerungen werden abgebrochen. */
   say(speaker, text) {
-    if (!synth || isMuted()) return;
+    if (isMuted()) return;
     this.stop();
-    const profile = PROFILES[speaker] || DEFAULT_PROFILE;
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'de-DE';
-    u.pitch = profile.pitch;
-    u.rate = profile.rate;
-    u.volume = 1;
-    const voice = pickVoice(speaker, profile);
-    if (voice) u.voice = voice;
-    current = u;
-    u.onend = u.onerror = () => { if (current === u) current = null; };
-    synth.speak(u);
+    const a = new Audio(`${BASE}audio/dialog/${dialogKey(speaker, text)}.mp3`);
+    audioEl = a;
+    const fallback = () => {
+      if (audioEl !== a) return; // inzwischen abgebrochen oder ersetzt
+      audioEl = null;
+      speakWithBrowser(speaker, text);
+    };
+    a.onerror = fallback;
+    a.play().catch(fallback);
   },
 
-  /** Bricht die laufende Zeile ab. */
+  /** Bricht die laufende Zeile ab – Audiodatei und Browser-Stimme. */
   stop() {
-    if (!synth) return;
-    if (synth.speaking || synth.pending) synth.cancel();
-    current = null;
+    if (audioEl) {
+      audioEl.onerror = null;
+      audioEl.pause();
+      audioEl = null;
+    }
+    if (synth && (synth.speaking || synth.pending)) synth.cancel();
+    utter = null;
   },
 };
