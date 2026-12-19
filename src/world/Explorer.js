@@ -191,6 +191,11 @@ export class Explorer {
     // Gamepad: rechter Stick dreht und neigt die Kamera
     this.cam.yaw -= inp.pad.rx * dt * 2.5;
     this.cam.pitch = clamp(this.cam.pitch + inp.pad.ry * dt * 1.2, 0.15, 1.25);
+    if (inp.locked) {
+      // Mit gefangener Maus dreht sich die Welt mit: die Kamera folgt hinter der Figur her
+      const d = wrapAngle(this.facing + Math.PI - this.cam.yaw);
+      this.cam.yaw += d * Math.min(1, dt * 8);
+    }
 
     // Bewegung: A/D drehen die Figur, W/S laufen in Blickrichtung.
     // W zusammen mit A/D ergibt einen Bogen – so geht man schräg.

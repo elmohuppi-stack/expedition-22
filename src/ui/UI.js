@@ -265,8 +265,8 @@ export class UI {
         h('button.btn', { onclick: () => { this.game.save(true); rebuild(); } }, 'Jetzt speichern'),
         h('button.btn', { onclick: () => { const m = sfx.toggleMute(); this.toast(m ? 'Ton aus' : 'Ton an'); } }, 'Ton an/aus (M)'),
         h('button.btn', { onclick: () => { this.state.settings.easy = !this.state.settings.easy; this.game.save(); rebuild(); } }, `Entspannter Modus: ${this.state.settings.easy ? 'an' : 'aus'}`),
-        // Relativ zur Spiel-Adresse: ein Ordner höher liegt die Spieleübersicht
-        h('a.btn', { href: '../', onclick: () => this.game.save() }, 'Zur Spieleübersicht'),
+        // Relativ zur Spiel-Adresse (/games/expedition/): zwei Ordner höher liegt die Spielesammlung mit allen Spielen
+        h('a.btn', { href: '../../', onclick: () => this.game.save() }, 'Zur Spieleübersicht'),
       ),
       h('h3', {}, 'Steuerung'),
       h('ul.controls', {},
