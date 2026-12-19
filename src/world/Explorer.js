@@ -197,7 +197,7 @@ export class Explorer {
       this.cam.yaw += d * Math.min(1, dt * 8);
     }
 
-    // Bewegung: A/D drehen die Figur, W/S laufen in Blickrichtung.
+    // Bewegung: A/D drehen, W/S laufen in Blickrichtung.
     // W zusammen mit A/D ergibt einen Bogen – so geht man schräg.
     let turn = 0, fwd = 0;
     if (inp.isDown('KeyA')) turn += 1;
@@ -207,10 +207,12 @@ export class Explorer {
     // Gamepad: linker Stick läuft und dreht analog (nach oben = vor, nach links = drehen)
     turn = clamp(turn - inp.pad.lx, -1, 1);
     fwd = clamp(fwd - inp.pad.ly, -1, 1);
-    this.facing += turn * TURN_SPEED * dt;
     // Maus/Trackpad: Rechtsziehen oder seitliches Wischen dreht ebenfalls (nach rechts = negativ)
-    this.facing -= inp.mouse.turnX * TURN_PER_PIXEL;
-    this.facing = wrapAngle(this.facing);
+    const spin = turn * TURN_SPEED * dt - inp.mouse.turnX * TURN_PER_PIXEL;
+    this.facing = wrapAngle(this.facing + spin);
+    // Gedreht wird immer die Umgebung: Die Kamera dreht um denselben Winkel mit, die Figur
+    // bleibt auf dem Bildschirm stehen und die Welt zieht um sie herum.
+    this.cam.yaw += spin;
     const moving = fwd !== 0;
     if (moving) {
       const running = fwd > 0 && inp.isDown('ShiftLeft', 'ShiftRight');
