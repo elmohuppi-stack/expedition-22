@@ -27,7 +27,7 @@ Dieser Prototyp beweist das komplette Spielprinzip in **zwei** Gebieten (Grenzdo
 | 1 | Bewegung, Kamera, erste 3D-Welt | 1–2 Wochen | ✅ im Prototyp enthalten, Feinschliff: Kamera-Kollision, Steuerung per Gamepad |
 | 2 | Figuren, Gegner, Kampfsystem | 2–3 Wochen | ✅ Kern enthalten; offen: echte GLB-Modelle, bessere Animationen, Status-Effekte (Gift, Brand) |
 | 3 | Gruppe, Inventar, Fähigkeiten | 2–3 Wochen | ✅ Grundlage enthalten; offen: Ausrüstungsslots, Fähigkeitenbaum, Accessoires |
-| 4 | Quests, Dialoge, Spielgebiete | 3–4 Wochen | Teilweise; Gebietswechsel per Tor mit sichtbarer Vorschau ist umgesetzt; Level-Loader mit Datendateien ist umgesetzt; offen: Dialogsystem mit Verzweigungen, Gebiet 3 |
+| 4 | Quests, Dialoge, Spielgebiete | 3–4 Wochen | Teilweise; Gebietswechsel per Tor mit sichtbarer Vorschau ist umgesetzt; Level-Loader mit Datendateien und Lager am Brunnen sind umgesetzt; offen: Dialogsystem mit Verzweigungen, Gebiet 3 |
 | 5 | Bosse, Balancing, Sound, Polishing | 2–4 Wochen | Offen: Musik, Partikel, Kamerafahrten, Balancing mit Testspielern |
 
 Summe: ca. **10–16 Wochen** bis zu einem kleinen, runden Spiel mit 2–3 Gebieten.
@@ -38,7 +38,7 @@ Summe: ca. **10–16 Wochen** bis zu einem kleinen, runden Spiel mit 2–3 Gebie
 2. ✅ **Level-Loader**: Gebiete liegen als JSON in `src/data/gebiete/` (`geo.json` für die gemeinsame Geografie, `dorf.json`, `wald.json`). `src/data/gebiete.js` lädt sie und leitet die Torprüfung ab. Ein neues Gebiet ist eine JSON-Datei plus ein Eintrag in `gebiete.js`.
 3. **Asset-Pipeline**: Ein Basis-Figurenmodell in Blender (GLB) mit Skelett, austauschbare Köpfe/Frisuren/Rüstungen.
 4. **TypeScript-Migration** der Datenmodelle (Charaktere, Gegner, Items), sobald die Strukturen stabil sind.
-5. **Lager zwischen den Gebieten**: Gruppe wählen, Vorräte packen, Lager ausbauen.
+5. ✅ **Lager am Brunnen** (Dorf): Rasten heilt die Gruppe, die Vorratskiste lagert Gegenstände ein, die Gruppe wählt den Anführer, und zwei Ausbauten (Schlafplätze: +15 % EP; Werkbank: −20 % Taler bei Waffen) kosten einmal Taler/Kristalle. Daten in `src/data/lager.js`. Offen: Lager an weiteren Orten, weitere Ausbauten.
 6. **Gebiet 3 – die versunkene Stadt** mit Erfinder Tüftel und Wasser-/Maschinenrätseln.
 7. **Musik**: ein Thema pro Gebiet, eigenes Kampf- und Bossthema.
 8. **Physik mit Rapier** nur dort, wo Rätsel sie brauchen (schiebbare Kisten, Wippen).
@@ -70,6 +70,7 @@ src/
 │   ├── gebiete.js       Lädt die Gebiete und baut die Torprüfung
 │   ├── gebiete/         Gebietsdaten als JSON: geo.json, dorf.json, wald.json
 │   ├── items.js         Gegenstände, Shop, Schmied
+│   ├── lager.js         Lager am Brunnen: Ausbauten und ihre Boni
 │   └── quests.js        Quests
 ├── state/
 │   └── Save.js          Spielstand, LocalStorage

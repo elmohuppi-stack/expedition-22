@@ -1,5 +1,6 @@
 import { CHARACTERS } from '../data/characters.js';
 import { WEAPON_BONUS } from '../data/items.js';
+import { XP_BONUS, hasUpgrade } from '../data/lager.js';
 
 export const MAX_LEVEL = 10;
 
@@ -38,6 +39,7 @@ export function skillsOf(state, id) {
 export function addXp(state, id, xp) {
   const m = state.members[id];
   let gained = 0;
+  if (hasUpgrade(state, 'schlafplaetze')) xp = Math.round(xp * (1 + XP_BONUS));
   m.xp += xp;
   while (m.lvl < MAX_LEVEL && m.xp >= xpForNext(m.lvl)) {
     m.xp -= xpForNext(m.lvl);

@@ -2,7 +2,8 @@ import { h, bar } from './dom.js';
 import { CHARACTERS, ELEMENTS } from '../data/characters.js';
 import { ITEMS, SHOP, SMITH_COSTS, WEAPON_BONUS } from '../data/items.js';
 import { QUESTS } from '../data/quests.js';
-import { statsOf, hpOf, skillsOf, xpForNext } from '../characters/Party.js';
+import { statsOf, hpOf, skillsOf, xpForNext, healParty } from '../characters/Party.js';
+import { UPGRADES, SMITH_DISCOUNT, hasUpgrade } from '../data/lager.js';
 import { sfx } from '../engine/Audio.js';
 import { speech } from '../engine/Speech.js';
 
@@ -194,13 +195,14 @@ export class UI {
           const c = CHARACTERS[id];
           const tier = s.members[id].weapon;
           const cost = SMITH_COSTS[tier];
-          const can = cost && s.coins >= cost.coins && s.crystals >= cost.crystals;
+          const coins = cost && (hasUpgrade(s, 'werkbank') ? Math.round(cost.coins * (1 - SMITH_DISCOUNT)) : cost.coins);
+          const can = cost && s.coins >= coins && s.crystals >= cost.crystals;
           return h('div.row', {},
             h('div.row-main', {}, h('b', {}, `${c.emoji} ${c.name}: ${c.weaponNames[tier]}`), h('span.muted', {}, cost ? ` → ${c.weaponNames[tier + 1]}` : ' (Meisterstück!)')),
             cost ? h('button.btn.small' + (can ? '' : '.disabled'), {
               onclick: () => {
                 if (!can) return sfx.play('miss');
-                s.coins -= cost.coins;
+                s.coins -= coins;
                 s.crystals -= cost.crystals;
                 s.members[id].weapon++;
                 s.stats.upgrades++;
@@ -209,10 +211,69 @@ export class UI {
                 this.game.afterChange();
                 rebuild();
               },
-            }, `${cost.coins} 🪙 + ${cost.crystals} 💎`) : null);
+            }, `${coins} 🪙 + ${cost.crystals} 💎`) : null);
         }),
       ];
     });
+  }
+
+  /** Lager am Brunnen: rasten, Vorräte einlagern, Anführer wählen, Ausbau. */
+  camp() {
+    return this.panel('Lager am Brunnen', (rebuild) => {
+      const s = this.state;
+      const stash = s.camp.stash;
+      const changed = () => { this.game.afterChange(); rebuild(); };
+      const hurt = s.party.some((id) => hpOf(s, id) < statsOf(s, id).maxHp);
+      const stockIds = Object.keys(ITEMS).filter((id) => (s.items[id] || 0) > 0 || (stash[id] || 0) > 0);
+      const btn = (on, label, fn) => h('button.btn.small' + (on ? '' : '.disabled'), {
+        onclick: () => { if (!on) return sfx.play('miss'); fn(); changed(); },
+      }, label);
+      return [
+        h('p.muted', {}, `Du hast 🪙 ${s.coins} Taler und 💎 ${s.crystals} Kristalle.`),
+
+        h('h3', {}, 'Rasten'),
+        h('div.row', {},
+          h('div.row-main', {}, h('b', {}, '🔥 Gruppe ausruhen'), h('span.muted', {}, ' – heilt alle Figuren vollständig.')),
+          btn(hurt, 'Ausruhen', () => { healParty(s); sfx.play('heal'); this.toast('🔥 Die Gruppe ist wieder bei Kräften.'); })),
+
+        h('h3', {}, 'Gruppe'),
+        ...s.party.map((id) => {
+          const c = CHARACTERS[id];
+          const lead = s.leader === id;
+          return h('div.row', {},
+            h('div.row-main', {}, h('b', {}, `${c.emoji} ${c.name}`), h('span.muted', {}, lead ? ' – führt gerade' : ` – ${c.role}`)),
+            btn(!lead && s.party.length > 1, 'Anführen', () => this.game.explorer.setLeader(id)));
+        }),
+
+        h('h3', {}, 'Vorratskiste'),
+        h('p.muted', {}, 'Einlagern räumt das Gepäck auf. Die Kiste hat kein Limit.'),
+        ...(stockIds.length ? stockIds.map((id) => {
+          const it = ITEMS[id];
+          const inBag = s.items[id] || 0;
+          const inStash = stash[id] || 0;
+          return h('div.row', {},
+            h('div.row-main', {}, h('b', {}, `${it.icon} ${it.name}`), h('span.muted', {}, ` – im Gepäck ${inBag} · im Lager ${inStash}`)),
+            btn(inBag > 0, '1 einlagern', () => { s.items[id]--; stash[id] = inStash + 1; }),
+            btn(inStash > 0, '1 entnehmen', () => { stash[id]--; s.items[id] = inBag + 1; }));
+        }) : [h('p.muted', {}, 'Im Gepäck gibt es nichts zum Einlagern.')]),
+
+        h('h3', {}, 'Ausbau'),
+        ...UPGRADES.map((u) => {
+          const done = s.camp.upgrades.includes(u.id);
+          const can = !done && s.coins >= u.cost.coins && s.crystals >= (u.cost.crystals || 0);
+          const price = [u.cost.coins && `${u.cost.coins} 🪙`, u.cost.crystals && `${u.cost.crystals} 💎`].filter(Boolean).join(' + ');
+          return h('div.row', {},
+            h('div.row-main', {}, h('b', {}, `${u.icon} ${u.name}`), h('span.muted', {}, ` – ${u.desc}`)),
+            done ? h('span.muted', {}, 'Gebaut') : btn(can, `Bauen · ${price}`, () => {
+              s.coins -= u.cost.coins;
+              s.crystals -= u.cost.crystals || 0;
+              s.camp.upgrades.push(u.id);
+              sfx.play('levelup');
+              this.toast(`${u.icon} ${u.name} sind fertig!`);
+            }));
+        }),
+      ];
+    }, { wide: true, tall: true });
   }
 
   journal() {

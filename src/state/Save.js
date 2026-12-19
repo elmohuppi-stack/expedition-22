@@ -21,6 +21,7 @@ export function newState() {
     bestiary: {},
     removed: {},
     area: 'dorf',
+    camp: { stash: {}, upgrades: [] },
     pos: { ...START_POS },
     settings: { easy: false },
     playTime: 0,
