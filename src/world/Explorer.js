@@ -183,11 +183,6 @@ export class Explorer {
     this.cam.dist = clamp(this.cam.dist + inp.mouse.wheel * 0.8, 5, 18);
     if (inp.isDown('ArrowLeft')) this.cam.yaw += dt * 2;
     if (inp.isDown('ArrowRight')) this.cam.yaw -= dt * 2;
-    if (inp.locked) {
-      // Mit gefangener Maus folgt die Kamera hinter der Figur her
-      const d = wrapAngle(this.facing + Math.PI - this.cam.yaw);
-      this.cam.yaw += d * Math.min(1, dt * 8);
-    }
 
     // Bewegung: A/D drehen die Figur, W/S laufen in Blickrichtung.
     // W zusammen mit A/D ergibt einen Bogen – so geht man schräg.
