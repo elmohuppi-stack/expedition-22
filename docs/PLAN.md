@@ -27,7 +27,7 @@ Dieser Prototyp beweist das komplette Spielprinzip in **zwei** Gebieten (Grenzdo
 | 1 | Bewegung, Kamera, erste 3D-Welt | 1–2 Wochen | ✅ im Prototyp enthalten, Feinschliff: Kamera-Kollision, Steuerung per Gamepad |
 | 2 | Figuren, Gegner, Kampfsystem | 2–3 Wochen | ✅ Kern enthalten; offen: echte GLB-Modelle, bessere Animationen, Status-Effekte (Gift, Brand) |
 | 3 | Gruppe, Inventar, Fähigkeiten | 2–3 Wochen | ✅ Grundlage enthalten; offen: Ausrüstungsslots, Fähigkeitenbaum, Accessoires |
-| 4 | Quests, Dialoge, Spielgebiete | 3–4 Wochen | Teilweise; Gebietswechsel per Tor mit sichtbarer Vorschau ist umgesetzt; offen: Level-Loader mit Datendateien, Dialogsystem mit Verzweigungen, Gebiet 3 |
+| 4 | Quests, Dialoge, Spielgebiete | 3–4 Wochen | Teilweise; Gebietswechsel per Tor mit sichtbarer Vorschau ist umgesetzt; Level-Loader mit Datendateien ist umgesetzt; offen: Dialogsystem mit Verzweigungen, Gebiet 3 |
 | 5 | Bosse, Balancing, Sound, Polishing | 2–4 Wochen | Offen: Musik, Partikel, Kamerafahrten, Balancing mit Testspielern |
 
 Summe: ca. **10–16 Wochen** bis zu einem kleinen, runden Spiel mit 2–3 Gebieten.
@@ -35,7 +35,7 @@ Summe: ca. **10–16 Wochen** bis zu einem kleinen, runden Spiel mit 2–3 Gebie
 ## Nächste konkrete Schritte (Backlog, priorisiert)
 
 1. **Playtest-Runde** mit 3–5 Personen: Werden Parieren und Timing ohne Erklärung verstanden? Zu schwer, zu leicht?
-2. **Level-Loader**: Gebiete als Datendateien (JSON) statt Code. Der Gebietswechsel mit Entladen der alten Szene ist bereits umgesetzt (`src/data/gebiete.js`, `src/world/World.js`); offen ist das Auslagern der Daten.
+2. ✅ **Level-Loader**: Gebiete liegen als JSON in `src/data/gebiete/` (`geo.json` für die gemeinsame Geografie, `dorf.json`, `wald.json`). `src/data/gebiete.js` lädt sie und leitet die Torprüfung ab. Ein neues Gebiet ist eine JSON-Datei plus ein Eintrag in `gebiete.js`.
 3. **Asset-Pipeline**: Ein Basis-Figurenmodell in Blender (GLB) mit Skelett, austauschbare Köpfe/Frisuren/Rüstungen.
 4. **TypeScript-Migration** der Datenmodelle (Charaktere, Gegner, Items), sobald die Strukturen stabil sind.
 5. **Lager zwischen den Gebieten**: Gruppe wählen, Vorräte packen, Lager ausbauen.
@@ -67,7 +67,8 @@ src/
 ├── data/
 │   ├── characters.js    Figuren, Fähigkeiten, Kombos
 │   ├── enemies.js       Gegnertypen, Schwächen, Angriffsmuster
-│   ├── gebiete.js       Gebiete: begehbare Grenzen, Boden, Tore zwischen Dorf und Wald
+│   ├── gebiete.js       Lädt die Gebiete und baut die Torprüfung
+│   ├── gebiete/         Gebietsdaten als JSON: geo.json, dorf.json, wald.json
 │   ├── items.js         Gegenstände, Shop, Schmied
 │   └── quests.js        Quests
 ├── state/

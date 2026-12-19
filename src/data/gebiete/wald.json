@@ -1,0 +1,12 @@
+{
+  "id": "wald",
+  "name": "Verwunschener Wald",
+  "BOUNDS": { "minX": -46, "maxX": 46, "minZ": -70, "maxZ": 34 },
+  "GROUND": { "minZ": -70, "maxZ": 58 },
+  "gate": {
+    "to": "dorf",
+    "halfWidth": 2.5,
+    "zAbove": 33,
+    "spawn": { "x": 0, "z": 34 }
+  }
+}
