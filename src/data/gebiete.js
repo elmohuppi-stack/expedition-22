@@ -4,13 +4,19 @@
  * Gebiet „dorf“ (z ab 30): Grenzdorf mit Zaun. Gebiet „wald“ (z bis 30): verwunschener Wald
  * mit Ruine, Schrein, See und Boss-Lichtung. Beide sind über eine Lücke im Zaun verbunden.
  * Die gemeinsame Geografie (Wege, Plätze, See ...) gilt für beide, World.js zeichnet je nach
- * Gebiet nur den passenden Teil.
+ * Gebiet nur den passenden Teil. Hinter dem Zaun zeigt jedes Gebiet außerdem eine reine
+ * Vorschau des Nachbarn (Boden, Weg, Bäume, Häuser; ohne Kollision), damit der Weg sichtbar
+ * weiterläuft. Der Wechsel passiert erst ein Stück hinter der Zaunlinie.
  */
 
 /** Zaun des Dorfes und Grenze zum Wald. */
 export const VILLAGE_Z = 30;
 /** Halbe Breite der Lücke im Zaun, durch die man in den anderen Teil wechselt. */
 const GATE_HALF = 2.5;
+/** Wie weit der Nachbar hinter dem Zaun als Vorschau sichtbar ist (Weltmeter). */
+const PREVIEW_DEPTH = 30;
+/** Wie weit man hinter den Zaun laufen kann, bevor das Gebiet wechselt. */
+const PAST_FENCE = 4;
 
 const GEO = {
   VILLAGE_Z,
@@ -33,16 +39,21 @@ const GEBIETE = {
   dorf: {
     id: 'dorf',
     name: 'Grenzdorf',
-    BOUNDS: { minX: -46, maxX: 46, minZ: VILLAGE_Z, maxZ: 58 },
-    /** Übergang nach Norden: Lücke im Zaun, hinter der der Wald beginnt. */
-    gate: { to: 'wald', test: (x, z) => Math.abs(x) < GATE_HALF && z < VILLAGE_Z + 0.5, spawn: { x: 0, z: 26 } },
+    /** Begehbar: das Dorf plus ein kleines Stück hinter dem Zaun (nur durch die Lücke erreichbar). */
+    BOUNDS: { minX: -46, maxX: 46, minZ: VILLAGE_Z - PAST_FENCE, maxZ: 58 },
+    /** Boden inkl. Vorschau des Waldes. */
+    GROUND: { minZ: VILLAGE_Z - PREVIEW_DEPTH, maxZ: 58 },
+    /** Übergang nach Norden: Lücke im Zaun. Ausgelöst erst kurz hinter dem Zaun. */
+    gate: { to: 'wald', test: (x, z) => Math.abs(x) < GATE_HALF && z < VILLAGE_Z - 3, spawn: { x: 0, z: 26 } },
   },
   wald: {
     id: 'wald',
     name: 'Verwunschener Wald',
-    BOUNDS: { minX: -46, maxX: 46, minZ: -70, maxZ: VILLAGE_Z },
+    BOUNDS: { minX: -46, maxX: 46, minZ: -70, maxZ: VILLAGE_Z + PAST_FENCE },
+    /** Boden inkl. Vorschau des Dorfes. */
+    GROUND: { minZ: -70, maxZ: 58 },
     /** Übergang zurück ins Dorf: dieselbe Lücke, nur von der anderen Seite. */
-    gate: { to: 'dorf', test: (x, z) => Math.abs(x) < GATE_HALF && z > VILLAGE_Z - 0.5, spawn: { x: 0, z: 34 } },
+    gate: { to: 'dorf', test: (x, z) => Math.abs(x) < GATE_HALF && z > VILLAGE_Z + 3, spawn: { x: 0, z: 34 } },
   },
 };
 

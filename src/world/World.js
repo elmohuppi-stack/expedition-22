@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { plastic, makeFigure, mesh } from '../characters/Figure.js';
 import { seeded, distToSegment, dist2, lerp } from '../engine/util.js';
 import * as P from './Props.js';
+import { gebiet } from '../data/gebiete.js';
 
 function pathDist(paths, x, z) {
   let d = Infinity;
@@ -46,12 +47,14 @@ export class World {
 
     this.buildSky();
     this.buildGround();
+    this.buildFence();
     if (area.id === 'dorf') {
       this.buildVillage();
     } else {
       this.buildForest();
       this.buildSpecials();
     }
+    this.buildNeighbourPreview();
   }
 
   /** Gibt Geometrie und Materialien dieser Welt frei, bevor ein anderes Gebiet geladen wird. */
@@ -72,12 +75,14 @@ export class World {
   }
 
   circle(x, z, r, h = 3, id) {
+    if (this.visualOnly) return null;
     const c = { type: 'circle', x, z, r, h, id, active: true };
     this.colliders.push(c);
     return c;
   }
 
   box(x, z, w, d, h = 3, id) {
+    if (this.visualOnly) return null;
     const c = { type: 'box', minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h, id, active: true };
     this.colliders.push(c);
     return c;
@@ -206,9 +211,10 @@ export class World {
 
   buildGround() {
     const T = 2; // Plattengröße
+    const G = this.area.GROUND;
     const nx = Math.ceil((this.area.BOUNDS.maxX - this.area.BOUNDS.minX + 4) / T);
-    const nz = Math.ceil((this.area.BOUNDS.maxZ - this.area.BOUNDS.minZ + 4) / T);
-    const x0 = this.area.BOUNDS.minX - 2, z0 = this.area.BOUNDS.minZ - 2;
+    const nz = Math.ceil((G.maxZ - G.minZ + 4) / T);
+    const x0 = this.area.BOUNDS.minX - 2, z0 = G.minZ - 2;
 
     const tileGeo = new THREE.BoxGeometry(T - 0.04, 0.4, T - 0.04);
     const studGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.14, 12);
@@ -280,6 +286,35 @@ export class World {
     this.water = water;
   }
 
+  /* ------------------------------ Zaun & Vorschau ------------------------------ */
+
+  /** Zaun an der Dorfgrenze mit Lücke am Weg. Steht in beiden Gebieten, damit man ihn von beiden Seiten sieht und nicht hindurch läuft. */
+  buildFence() {
+    const M = this.vM;
+    for (const [x0, x1] of [[-46, -3], [3, 46]]) {
+      for (let x = x0; x < x1; x += 4) {
+        const len = Math.min(4, x1 - x);
+        this.add(P.fence(M, len), x + len / 2, this.area.VILLAGE_Z);
+        this.box(x + len / 2, this.area.VILLAGE_Z, len, 0.3, 0.8);
+      }
+    }
+  }
+
+  /**
+   * Vorschau des Nachbargebiets hinter dem Zaun: nur Anblick, ohne Kollision, Kisten oder
+   * Truhen. Im Dorf zeigt sich der Waldrand mit Bäumen, im Wald das ganze Dorf.
+   * Dieselben Zufallszahlen wie im Nachbargebiet, damit die Bäume beim Wechsel an derselben Stelle stehen.
+   */
+  buildNeighbourPreview() {
+    this.visualOnly = true;
+    if (this.area.id === 'dorf') {
+      this.forestScatter(gebiet('wald'), (x, z) => z >= this.area.GROUND.minZ);
+    } else {
+      this.buildVillage();
+    }
+    this.visualOnly = false;
+  }
+
   /* ------------------------------ Grenzdorf ------------------------------ */
 
   buildVillage() {
@@ -318,15 +353,6 @@ export class World {
     const sign = this.add(P.signpost(M), 3, 31);
     sign.rotation.y = -0.2;
 
-    // Zaun an der Dorfgrenze, Lücke am Weg
-    for (const [x0, x1] of [[-46, -3], [3, 46]]) {
-      for (let x = x0; x < x1; x += 4) {
-        const len = Math.min(4, x1 - x);
-        this.add(P.fence(M, len), x + len / 2, this.area.VILLAGE_Z);
-        this.box(x + len / 2, this.area.VILLAGE_Z, len, 0.3, 0.8);
-      }
-    }
-
     const rnd = seeded(7);
     const colors = [0xff6b8b, 0xffd23f, 0xffffff, 0x9b59d0, 0xff8c42];
     for (let i = 0; i < 70; i++) {
@@ -352,51 +378,8 @@ export class World {
   /* ------------------------------ Wald ------------------------------ */
 
   buildForest() {
+    this.forestScatter(this.area);
     const M = this.fM;
-    const rnd = seeded(42);
-    const blocked = (x, z) =>
-      pathDist(this.area.PATHS, x, z) < 3.3 ||
-      dist2(x, z, this.area.LAKE.x, this.area.LAKE.z) < this.area.LAKE.r + 2.5 ||
-      dist2(x, z, this.area.CLEARING.x, this.area.CLEARING.z) < this.area.CLEARING.r + 1 ||
-      (Math.abs(x - this.area.RUIN.x) < this.area.RUIN.half + 4 && Math.abs(z - this.area.RUIN.z) < this.area.RUIN.half + 4) ||
-      dist2(x, z, this.area.SHRINE.x, this.area.SHRINE.z) < 7 ||
-      dist2(x, z, 15, -18) < 6;
-    const placed = [];
-    for (let i = 0; i < 420 && placed.length < 190; i++) {
-      const x = this.area.BOUNDS.minX + 1 + rnd() * (this.area.BOUNDS.maxX - this.area.BOUNDS.minX - 2);
-      const z = this.area.BOUNDS.minZ + 1 + rnd() * (this.area.VILLAGE_Z - 3 - this.area.BOUNDS.minZ);
-      if (blocked(x, z) || placed.some(([px, pz]) => dist2(x, z, px, pz) < 2.6)) continue;
-      // Begegnungsorte frei halten (Zahlen aus data/enemies.js grob übernommen)
-      placed.push([x, z]);
-      const r = rnd();
-      const s = 0.8 + rnd() * 0.6;
-      if (r < 0.45) {
-        this.add(P.tree(M, 'fir', s), x, z, rnd() * 6);
-        this.circle(x, z, 0.45 * s, 6);
-      } else if (r < 0.78) {
-        this.add(P.tree(M, rnd() < 0.2 ? 'autumn' : 'round', s), x, z, rnd() * 6);
-        this.circle(x, z, 0.45 * s, 6);
-      } else if (r < 0.9) {
-        this.add(P.bigMushroom(M, s, rnd() < 0.5 ? 0xd8343b : 0x9b59d0), x, z);
-        this.circle(x, z, 0.5 * s, 4);
-      } else {
-        this.add(P.rock(M, s), x, z);
-        this.circle(x, z, 0.6 * s, 0.9);
-      }
-    }
-    const colors = [0xff6b8b, 0xffd23f, 0x7fe7ff, 0xffffff];
-    for (let i = 0; i < 160; i++) {
-      const x = this.area.BOUNDS.minX + rnd() * (this.area.BOUNDS.maxX - this.area.BOUNDS.minX);
-      const z = this.area.BOUNDS.minZ + rnd() * (this.area.VILLAGE_Z - this.area.BOUNDS.minZ - 2);
-      if (pathDist(this.area.PATHS, x, z) < 2.2 || dist2(x, z, this.area.LAKE.x, this.area.LAKE.z) < this.area.LAKE.r + 0.5) continue;
-      this.add(P.flower(M, colors[i % colors.length]), x, z);
-    }
-    for (let i = 0; i < 40; i++) {
-      const x = this.area.BOUNDS.minX + rnd() * (this.area.BOUNDS.maxX - this.area.BOUNDS.minX);
-      const z = this.area.BOUNDS.minZ + rnd() * (this.area.VILLAGE_Z - this.area.BOUNDS.minZ - 2);
-      if (blocked(x, z)) continue;
-      this.add(P.bush(M, 0.7 + rnd() * 0.5), x, z);
-    }
 
     // Kisten und Fässer im Wald
     [[4, 22, 'c'], [-4.5, 12, 'b'], [5.5, -2, 'c'], [-5, -8, 'c'], [6, -20, 'b'], [-3.5, -24, 'c'], [18, -6.5, 'c'],
@@ -416,6 +399,66 @@ export class World {
       this.circle(x, z, 0.7, 5);
     }
     this.addChest('lichtung', 0, -67, { coins: 80, items: { grosstrank: 2 } }, M);
+  }
+
+  /**
+   * Streuung von Bäumen, Pilzen, Blumen und Büschen im Wald. `A` ist das Waldgebiet (für die
+   * Vorschau im Dorf ist es gebiet('wald')). `keep(x, z)` bestimmt, was tatsächlich gebaut wird.
+   * Alle Zufallszahlen werden immer gezogen, auch für verworfene Stellen, damit der Wald in
+   * beiden Gebieten identisch aussieht.
+   */
+  forestScatter(A, keep = () => true) {
+    const M = this.fM;
+    const rnd = seeded(42);
+    const blocked = (x, z) =>
+      pathDist(A.PATHS, x, z) < 3.3 ||
+      dist2(x, z, A.LAKE.x, A.LAKE.z) < A.LAKE.r + 2.5 ||
+      dist2(x, z, A.CLEARING.x, A.CLEARING.z) < A.CLEARING.r + 1 ||
+      (Math.abs(x - A.RUIN.x) < A.RUIN.half + 4 && Math.abs(z - A.RUIN.z) < A.RUIN.half + 4) ||
+      dist2(x, z, A.SHRINE.x, A.SHRINE.z) < 7 ||
+      dist2(x, z, 15, -18) < 6;
+    const placed = [];
+    for (let i = 0; i < 420 && placed.length < 190; i++) {
+      const x = A.BOUNDS.minX + 1 + rnd() * (A.BOUNDS.maxX - A.BOUNDS.minX - 2);
+      const z = A.BOUNDS.minZ + 1 + rnd() * (A.VILLAGE_Z - 3 - A.BOUNDS.minZ);
+      if (blocked(x, z) || placed.some(([px, pz]) => dist2(x, z, px, pz) < 2.6)) continue;
+      // Begegnungsorte frei halten (Zahlen aus data/enemies.js grob übernommen)
+      placed.push([x, z]);
+      const kept = keep(x, z);
+      const r = rnd();
+      const s = 0.8 + rnd() * 0.6;
+      if (r < 0.45) {
+        const rot = rnd() * 6;
+        if (kept) this.add(P.tree(M, 'fir', s), x, z, rot);
+        this.circle(x, z, 0.45 * s, 6);
+      } else if (r < 0.78) {
+        const kind = rnd() < 0.2 ? 'autumn' : 'round';
+        const rot = rnd() * 6;
+        if (kept) this.add(P.tree(M, kind, s), x, z, rot);
+        this.circle(x, z, 0.45 * s, 6);
+      } else if (r < 0.9) {
+        const color = rnd() < 0.5 ? 0xd8343b : 0x9b59d0;
+        if (kept) this.add(P.bigMushroom(M, s, color), x, z);
+        this.circle(x, z, 0.5 * s, 4);
+      } else {
+        if (kept) this.add(P.rock(M, s), x, z);
+        this.circle(x, z, 0.6 * s, 0.9);
+      }
+    }
+    const colors = [0xff6b8b, 0xffd23f, 0x7fe7ff, 0xffffff];
+    for (let i = 0; i < 160; i++) {
+      const x = A.BOUNDS.minX + rnd() * (A.BOUNDS.maxX - A.BOUNDS.minX);
+      const z = A.BOUNDS.minZ + rnd() * (A.VILLAGE_Z - A.BOUNDS.minZ - 2);
+      if (pathDist(A.PATHS, x, z) < 2.2 || dist2(x, z, A.LAKE.x, A.LAKE.z) < A.LAKE.r + 0.5) continue;
+      if (keep(x, z)) this.add(P.flower(M, colors[i % colors.length]), x, z);
+    }
+    for (let i = 0; i < 40; i++) {
+      const x = A.BOUNDS.minX + rnd() * (A.BOUNDS.maxX - A.BOUNDS.minX);
+      const z = A.BOUNDS.minZ + rnd() * (A.VILLAGE_Z - A.BOUNDS.minZ - 2);
+      if (blocked(x, z)) continue;
+      const s = 0.7 + rnd() * 0.5;
+      if (keep(x, z)) this.add(P.bush(M, s), x, z);
+    }
   }
 
   /* ------------------------------ Besondere Orte ------------------------------ */
@@ -490,6 +533,7 @@ export class World {
   addCrate(id, x, z, kind, M) {
     const g = kind === 'b' ? P.barrel(M) : P.crate(M);
     this.add(g, x, z, Math.random() * 0.5);
+    if (this.visualOnly) return;
     const col = this.circle(x, z, 0.5, 1);
     this.crates.push({ id, x, z, group: g, collider: col, alive: true });
   }
@@ -497,6 +541,7 @@ export class World {
   addChest(id, x, z, loot, M, rotY = 0) {
     const { group, lid } = P.chest(M);
     this.add(group, x, z, rotY);
+    if (this.visualOnly) return;
     const col = this.circle(x, z, 0.6, 1);
     this.chests.push({ id, x, z, group, lid, loot, collider: col, opened: false });
   }
