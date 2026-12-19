@@ -489,6 +489,10 @@ export class Explorer {
 
     for (const n of this.npcs) if (!n.hidden) consider(dist2(n.x, n.z, px, pz), 2.6, { type: 'npc', n, text: `Sprechen mit ${n.name}` });
     for (const c of this.world.chests) if (!c.opened) consider(dist2(c.x, c.z, px, pz), 1.9, { type: 'chest', c, text: 'Truhe öffnen' });
+    if (this.world.area.id === 'dorf') {
+      const { x: wx, z: wz } = this.world.area.PLAZA;
+      consider(dist2(wx, wz, px, pz), 2.6, { type: 'camp', text: 'Lager am Brunnen' });
+    }
     const sp = this.world.specials;
     const leader = s.leader;
     const specialText = {
@@ -510,6 +514,7 @@ export class Explorer {
 
     if (best.type === 'npc') this.game.talkTo(best.n);
     else if (best.type === 'chest') this.game.openChest(best.c);
+    else if (best.type === 'camp') this.game.openCamp();
     else if (best.type === 'special') {
       if (!best.can) { sfx.play('miss'); return; }
       this.game.useWorldSkill(best.key);

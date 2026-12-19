@@ -247,6 +247,15 @@ export class Game {
     this.afterChange();
   }
 
+  /** Lager am Brunnen: Rast, Vorratskiste, Anführer, Ausbau. */
+  async openCamp() {
+    this.mode = 'menu';
+    this.ui.prompt(null);
+    await this.ui.camp();
+    this.mode = 'explore';
+    this.afterChange();
+  }
+
   openChest(c) {
     const s = this.state;
     s.flags['chest_' + c.id] = true;
