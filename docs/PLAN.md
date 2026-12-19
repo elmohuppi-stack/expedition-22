@@ -28,7 +28,7 @@ Dieser Prototyp beweist das komplette Spielprinzip in **zwei** Gebieten (Grenzdo
 | 2 | Figuren, Gegner, Kampfsystem | 2–3 Wochen | ✅ Kern enthalten; offen: echte GLB-Modelle, bessere Animationen, Status-Effekte (Gift, Brand) |
 | 3 | Gruppe, Inventar, Fähigkeiten | 2–3 Wochen | ✅ Grundlage enthalten; offen: Ausrüstungsslots, Fähigkeitenbaum, Accessoires |
 | 4 | Quests, Dialoge, Spielgebiete | 3–4 Wochen | Teilweise; Gebietswechsel per Tor mit sichtbarer Vorschau ist umgesetzt; Level-Loader mit Datendateien und Lager am Brunnen sind umgesetzt; offen: Dialogsystem mit Verzweigungen, Gebiet 3 |
-| 5 | Bosse, Balancing, Sound, Polishing | 2–4 Wochen | Offen: Musik, Partikel, Kamerafahrten, Balancing mit Testspielern |
+| 5 | Bosse, Balancing, Sound, Polishing | 2–4 Wochen | Musik (synthetisch) ist umgesetzt; offen: Partikel, Kamerafahrten, Balancing mit Testspielern |
 
 Summe: ca. **10–16 Wochen** bis zu einem kleinen, runden Spiel mit 2–3 Gebieten.
 
@@ -40,7 +40,7 @@ Summe: ca. **10–16 Wochen** bis zu einem kleinen, runden Spiel mit 2–3 Gebie
 4. **TypeScript-Migration** der Datenmodelle (Charaktere, Gegner, Items), sobald die Strukturen stabil sind.
 5. ✅ **Lager am Brunnen** (Dorf): Rasten heilt die Gruppe, die Vorratskiste lagert Gegenstände ein, die Gruppe wählt den Anführer, und zwei Ausbauten (Schlafplätze: +15 % EP; Werkbank: −20 % Taler bei Waffen) kosten einmal Taler/Kristalle. Daten in `src/data/lager.js`. Offen: Lager an weiteren Orten, weitere Ausbauten.
 6. **Gebiet 3 – die versunkene Stadt** mit Erfinder Tüftel und Wasser-/Maschinenrätseln.
-7. **Musik**: ein Thema pro Gebiet, eigenes Kampf- und Bossthema.
+7. ✅ **Musik**: synthetische Themen in `src/data/musik.js` (Dorf, Wald, Kampf, Boss), gespielt von `src/engine/Music.js`. Themenwechsel mit Überblendung; „Ton aus“ stummt auch die Musik. Offen: eigene Titelmusik, Musik per Audiodatei statt Synthese.
 8. **Physik mit Rapier** nur dort, wo Rätsel sie brauchen (schiebbare Kisten, Wippen).
 
 ## Architektur
@@ -52,6 +52,7 @@ src/
 │   ├── Game.js          Zustandsmaschine (Erkunden / Kampf / Dialog / Menü), Spielschleife
 │   ├── Input.js         Tastatur, Maus, Tasten-„Flanken“
 │   ├── Audio.js         Synthetische Soundeffekte (Web Audio)
+│   ├── Music.js         Hintergrundmusik: Planer und Überblendung der Themen
 │   └── Tween.js         Kleine Animationshilfen
 ├── world/
 │   ├── World.js         Aufbau eines Gebiets (Dorf, Wald, Ruine, Boss-Lichtung); Kollision; Farbwechsel; Vorschau des Nachbargebiets
@@ -71,6 +72,7 @@ src/
 │   ├── gebiete/         Gebietsdaten als JSON: geo.json, dorf.json, wald.json
 │   ├── items.js         Gegenstände, Shop, Schmied
 │   ├── lager.js         Lager am Brunnen: Ausbauten und ihre Boni
+│   ├── musik.js         Musikthemen (Takt, Tonfolge, Klang)
 │   └── quests.js        Quests
 ├── state/
 │   └── Save.js          Spielstand, LocalStorage
