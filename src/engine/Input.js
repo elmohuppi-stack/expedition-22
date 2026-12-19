@@ -30,7 +30,7 @@ export class Input {
     this.pressed = new Set();
     /** Zeitstempel (performance.now) des letzten Drucks je Taste – für präzises Parier-Timing. */
     this.pressTime = new Map();
-    /** dx/dy: Linksziehen (Kamera); turnX: Rechtsziehen und seitliches Wischen (Figur drehen). */
+    /** dx/dy: Linksziehen (Kamera); turnX: Rechtsziehen und seitliches Wischen (Umgebung drehen). */
     this.mouse = { dx: 0, dy: 0, wheel: 0, turnX: 0, dragging: false, turning: false };
     this.enabled = true;
     /** Gamepad: Sticks (-1..1, mit Totzone) und die Knöpfe, die gerade gehalten werden. */
@@ -62,7 +62,7 @@ export class Input {
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear());
 
-    // Linke Taste: Kamera ziehen und Angriff. Rechte Taste: Figur drehen.
+    // Linke Taste: Kamera ziehen und Angriff. Rechte Taste: Umgebung drehen.
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
       this.mouse.lastX = e.clientX;
@@ -83,7 +83,7 @@ export class Input {
     });
     addEventListener('pointermove', (e) => {
       if (this.locked) {
-        // Gefangene Maus: X dreht die Figur, Y neigt die Kamera
+        // Gefangene Maus: X dreht die Umgebung, Y neigt die Kamera
         this.mouse.turnX += e.movementX;
         this.mouse.dy += e.movementY;
         return;
@@ -98,7 +98,7 @@ export class Input {
       this.mouse.lastY = e.clientY;
     });
     canvas.addEventListener('wheel', (e) => {
-      // Trackpad: seitliches Wischen dreht die Figur, senkrechtes zoomt.
+      // Trackpad: seitliches Wischen dreht die Umgebung, senkrechtes zoomt.
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) this.mouse.turnX -= e.deltaX * 0.5;
       else this.mouse.wheel += Math.sign(e.deltaY);
       e.preventDefault();
