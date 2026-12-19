@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { plastic, makeFigure, mesh } from '../characters/Figure.js';
 import { seeded, distToSegment, dist2, lerp } from '../engine/util.js';
 import * as P from './Props.js';
-import AREA1 from '../data/area1.js';
 
 function pathDist(paths, x, z) {
   let d = Infinity;
@@ -18,8 +17,8 @@ function grayOf(c) {
 }
 
 export class World {
-  /** `area` beschreibt die Geografie (Grenzen, Wege, Plätze, Wasser ...), siehe src/data/. */
-  constructor(area = AREA1) {
+  /** `area` ist ein Gebiet aus src/data/gebiete.js (gebiet(id)): Grenzen, Wege, Plätze, Übergang. */
+  constructor(area) {
     this.area = area;
     this.scene = new THREE.Scene();
     this.colliders = [];
@@ -47,9 +46,19 @@ export class World {
 
     this.buildSky();
     this.buildGround();
-    this.buildVillage();
-    this.buildForest();
-    this.buildSpecials();
+    if (area.id === 'dorf') {
+      this.buildVillage();
+    } else {
+      this.buildForest();
+      this.buildSpecials();
+    }
+  }
+
+  /** Gibt Geometrie und Materialien dieser Welt frei, bevor ein anderes Gebiet geladen wird. */
+  dispose() {
+    this.scene.traverse((o) => o.geometry?.dispose());
+    for (const t of this.tintables) t.mat.dispose();
+    this.animated.length = 0;
   }
 
   /* ------------------------------ Hilfen ------------------------------ */

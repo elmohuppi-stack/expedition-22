@@ -20,6 +20,7 @@ export function newState() {
     stats: { broken: 0, crystalsFound: 0, upgrades: 0, kills: {}, battles: 0, parries: 0 },
     bestiary: {},
     removed: {},
+    area: 'dorf',
     pos: { ...START_POS },
     settings: { easy: false },
     playTime: 0,

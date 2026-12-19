@@ -67,7 +67,8 @@ export class Explorer {
   }
 
   spawnNpcs() {
-    this.npcs = NPCS.map((n) => {
+    // Nur die NPCs des aktuellen Gebiets (Standard: Dorf)
+    this.npcs = NPCS.filter((n) => (n.area ?? 'dorf') === this.world.area.id).map((n) => {
       const look = n.look ?? CHARACTERS[n.recruit].look;
       const f = makeFigure(look);
       f.root.position.set(n.x, 0, n.z);
@@ -83,7 +84,8 @@ export class Explorer {
   }
 
   spawnEnemies() {
-    this.enemies = ENCOUNTERS.map((enc) => {
+    // Nur die Begegnungen des aktuellen Gebiets (Standard: Wald)
+    this.enemies = ENCOUNTERS.filter((enc) => (enc.area ?? 'wald') === this.world.area.id).map((enc) => {
       const models = enc.enemies.slice(0, 3).map((id, i) => {
         const m = makeEnemyModel(ENEMIES[id].model);
         if (i > 0) m.root.scale.multiplyScalar(0.85);
@@ -100,12 +102,15 @@ export class Explorer {
         radius: enc.boss ? 2.8 : 1.4,
       };
     });
-    // Wren wartet im Pilzring
-    const w = makeFigure(CHARACTERS.wren.look);
-    w.root.position.set(17, 0, -20.5);
-    w.root.rotation.y = -0.6;
-    this.scene.add(w.root);
-    this.wrenNpc = w;
+    // Wren wartet im Pilzring (nur im Wald)
+    this.wrenNpc = null;
+    if (this.world.area.id === 'wald') {
+      const w = makeFigure(CHARACTERS.wren.look);
+      w.root.position.set(17, 0, -20.5);
+      w.root.rotation.y = -0.6;
+      this.scene.add(w.root);
+      this.wrenNpc = w;
+    }
   }
 
   /** Spielstand anwenden: besiegte Gegner, Gruppe, Position. */
@@ -114,7 +119,7 @@ export class Explorer {
     for (const e of this.enemies) {
       if (s.removed['enc_' + e.enc.id]) this.removeEnemy(e);
     }
-    this.wrenNpc.root.visible = !s.party.includes('wren');
+    if (this.wrenNpc) this.wrenNpc.root.visible = !s.party.includes('wren');
     for (const n of this.npcs) {
       if (n.recruit && s.party.includes(n.recruit)) {
         n.fig.root.visible = false;
@@ -139,7 +144,7 @@ export class Explorer {
         n.collider.active = false;
       }
     }
-    if (id === 'wren') this.wrenNpc.root.visible = false;
+    if (id === 'wren' && this.wrenNpc) this.wrenNpc.root.visible = false;
     this.models[id].root.position.copy(this.pos);
     this.setLeader(this.state.leader, true);
     this.game.ui.toast(`${CHARACTERS[id].emoji} ${CHARACTERS[id].name} ist jetzt in der Gruppe`);
@@ -352,7 +357,7 @@ export class Explorer {
       n.mk.position.y = 3 + Math.sin(this.t * 3) * 0.15;
       n.mk.rotation.y = this.t * 2;
     }
-    if (this.wrenNpc.root.visible) {
+    if (this.wrenNpc?.root.visible) {
       animateModel(this.wrenNpc, this.t, 0);
       this.wrenNpc.armR.rotation.x = -2.6 + Math.sin(this.t * 8) * 0.4; // winkt um Hilfe
       this.wrenNpc.lockArms = true;
@@ -491,7 +496,7 @@ export class Explorer {
       const has = s.party.includes(who);
       consider(dist2(sObj.x, sObj.z, px, pz), 2.8, { type: 'special', key, can, text: can ? yes : no + (has ? ' (Tab: Figur wechseln)' : '') });
     }
-    if (this.wrenNpc.root.visible) consider(dist2(17, -20.5, px, pz), 3.5, { type: 'info', text: 'Wren: „Hilfe! Die Pilzlinge lassen mich nicht raus!“' });
+    if (this.wrenNpc?.root.visible) consider(dist2(17, -20.5, px, pz), 3.5, { type: 'info', text: 'Wren: „Hilfe! Die Pilzlinge lassen mich nicht raus!“' });
 
     this.game.ui.prompt(best ? (best.type === 'info' || (best.type === 'special' && !best.can) ? best.text : `E: ${best.text}`) : null);
     if (!pressed || !best) return;

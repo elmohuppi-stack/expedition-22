@@ -4,6 +4,7 @@ import { Tweens } from './Tween.js';
 import { sfx } from './Audio.js';
 import { World } from '../world/World.js';
 import { Explorer } from '../world/Explorer.js';
+import { gebiet, gebietOf } from '../data/gebiete.js';
 import { Combat } from '../combat/Combat.js';
 import { UI } from '../ui/UI.js';
 import { QUESTS } from '../data/quests.js';
@@ -35,11 +36,17 @@ export class Game {
     this.clock = new THREE.Clock();
     this.saveTimer = 0;
 
-    this.world = new World();
-    this.explorer = new Explorer(this);
+    // Schwarzblende für den Gebietswechsel
+    this.fadeEl = document.createElement('div');
+    Object.assign(this.fadeEl.style, {
+      position: 'fixed', inset: '0', background: '#000', opacity: '0',
+      transition: 'opacity 0.25s', pointerEvents: 'none', zIndex: '50',
+    });
+    document.body.append(this.fadeEl);
+    this.areaBusy = false;
+
+    this.setArea(gebietOf(this.state), this.state.pos);
     this.combat = new Combat(this);
-    this.world.applyState(this.state);
-    this.explorer.applyState();
 
     // ESC gibt die gefangene Maus frei; dann öffnet sich das Pausenmenü
     this.input.onLockLost = () => {
@@ -58,12 +65,40 @@ export class Game {
     r.setAnimationLoop(() => this.frame());
   }
 
+  /**
+   * Baut Welt und Erkundung für ein Gebiet neu auf und setzt die Figur bei `pos` ab.
+   * Gibt die alte Welt frei, damit beim Wechseln kein Speicher übrig bleibt.
+   */
+  setArea(id, pos) {
+    this.world?.dispose();
+    this.state.area = id;
+    if (pos) this.state.pos = { x: pos.x, z: pos.z };
+    this.world = new World(gebiet(id));
+    this.explorer = new Explorer(this);
+    this.world.applyState(this.state);
+    this.explorer.applyState();
+  }
+
+  /** Wechselt das Gebiet mit kurzer Schwarzblende. Während des Wechsels keine weitere Umschaltung. */
+  changeArea(id, pos) {
+    if (this.areaBusy) return;
+    this.areaBusy = true;
+    this.fadeEl.style.opacity = '1';
+    setTimeout(() => {
+      this.setArea(id, pos);
+      this.save();
+      setTimeout(() => {
+        this.fadeEl.style.opacity = '0';
+        this.areaBusy = false;
+      }, 80);
+    }, 260);
+  }
+
   begin(state, easy) {
     sfx.unlock();
     this.state = state;
     if (easy !== undefined) state.settings.easy = easy;
-    this.world.applyState(state);
-    this.explorer.applyState();
+    this.setArea(gebietOf(state), state.pos);
     this.mode = 'explore';
     this.ui.showHud(true);
     this.afterChange();
@@ -99,6 +134,11 @@ export class Game {
       }
       case 'explore':
         this.explorer.update(dt);
+        // Übergang zum anderen Gebiet (Lücke im Dorfzaun)
+        {
+          const gate = this.world.area.gate;
+          if (!this.areaBusy && gate.test(this.explorer.pos.x, this.explorer.pos.z)) this.changeArea(gate.to, gate.spawn);
+        }
         this.world.update(t, dt);
         this.state.playTime += dt;
         this.saveTimer += dt;
