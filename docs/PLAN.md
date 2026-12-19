@@ -17,7 +17,7 @@ Dieser Prototyp beweist das komplette Spielprinzip in **einem** Gebiet (Grenzdor
 | Wirtschaft | Händlerin (Tränke), Schmied (Waffenstufen gegen Taler + Kristalle) |
 | Quests | 10 Quests mit Journal |
 | Speicher | Automatisches Speichern in LocalStorage, „Fortsetzen“ im Titelbildschirm |
-| Sound | Synthetische Effekte über die Web Audio API |
+| Sound | Synthetische Effekte über die Web Audio API; Dialoge mit Browser-Stimmen pro Sprecher (`src/engine/Speech.js`) |
 
 ## Phasen bis zum ersten runden MVP
 
