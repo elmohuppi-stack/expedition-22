@@ -7,8 +7,22 @@ export class Input {
     this.pressed = new Set();
     /** Zeitstempel (performance.now) des letzten Drucks je Taste – für präzises Parier-Timing. */
     this.pressTime = new Map();
-    this.mouse = { dx: 0, dy: 0, wheel: 0, dragging: false };
+    /** dx/dy: Linksziehen (Kamera); turnX: Rechtsziehen und seitliches Wischen (Figur drehen). */
+    this.mouse = { dx: 0, dy: 0, wheel: 0, turnX: 0, dragging: false, turning: false };
     this.enabled = true;
+
+    /** Pointer-Lock: Die Maus ist im Spiel gefangen und liefert endlose Bewegung. Nur in der Erkundung erlaubt. */
+    this.canvas = canvas;
+    this.locked = false;
+    this.lockAllowed = false;
+    /** Wird aufgerufen, wenn die Maus unerwartet freigegeben wurde (z. B. durch ESC). */
+    this.onLockLost = null;
+    document.addEventListener('pointerlockchange', () => {
+      const now = document.pointerLockElement === canvas;
+      const was = this.locked;
+      this.locked = now;
+      if (was && !now) this.onLockLost?.();
+    });
 
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
@@ -21,25 +35,61 @@ export class Input {
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear());
 
+    // Linke Taste: Kamera ziehen und Angriff. Rechte Taste: Figur drehen.
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
-      this.mouse.dragging = true;
       this.mouse.lastX = e.clientX;
       this.mouse.lastY = e.clientY;
+      if (this.lockAllowed && !this.locked) this.requestLock();
+      if (e.button === 2) {
+        this.mouse.turning = true;
+        return;
+      }
+      if (e.button !== 0) return;
+      this.mouse.dragging = true;
       this.pressed.add('Mouse0');
       this.pressTime.set('Mouse0', e.timeStamp || performance.now());
     });
-    addEventListener('pointerup', () => (this.mouse.dragging = false));
+    addEventListener('pointerup', () => {
+      this.mouse.dragging = false;
+      this.mouse.turning = false;
+    });
     addEventListener('pointermove', (e) => {
-      if (!this.mouse.dragging) return;
-      this.mouse.dx += e.clientX - this.mouse.lastX;
-      this.mouse.dy += e.clientY - this.mouse.lastY;
+      if (this.locked) {
+        // Gefangene Maus: X dreht die Figur, Y neigt die Kamera
+        this.mouse.turnX += e.movementX;
+        this.mouse.dy += e.movementY;
+        return;
+      }
+      if (this.mouse.dragging) {
+        this.mouse.dx += e.clientX - this.mouse.lastX;
+        this.mouse.dy += e.clientY - this.mouse.lastY;
+      } else if (this.mouse.turning) {
+        this.mouse.turnX += e.clientX - this.mouse.lastX;
+      }
       this.mouse.lastX = e.clientX;
       this.mouse.lastY = e.clientY;
     });
     canvas.addEventListener('wheel', (e) => {
-      this.mouse.wheel += Math.sign(e.deltaY);
+      // Trackpad: seitliches Wischen dreht die Figur, senkrechtes zoomt.
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) this.mouse.turnX -= e.deltaX * 0.5;
+      else this.mouse.wheel += Math.sign(e.deltaY);
       e.preventDefault();
     }, { passive: false });
+  }
+
+  requestLock() {
+    try {
+      const p = this.canvas.requestPointerLock?.();
+      p?.catch?.(() => {});
+    } catch {
+      /* Browser verweigert die Sperre – dann bleibt die Maus frei */
+    }
+  }
+
+  /** Gibt die Maus frei, falls sie gerade gefangen ist. */
+  releaseLock() {
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
   }
 
   isDown(...codes) {
@@ -67,5 +117,6 @@ export class Input {
     this.mouse.dx = 0;
     this.mouse.dy = 0;
     this.mouse.wheel = 0;
+    this.mouse.turnX = 0;
   }
 }

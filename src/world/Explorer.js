@@ -9,9 +9,14 @@ import * as P from './Props.js';
 
 const SPEED = 6;
 const RUN = 9.5;
+const TURN_SPEED = 2.8; // Drehgeschwindigkeit in rad/s (A/D)
+const TURN_PER_PIXEL = 0.007; // Drehung in rad pro Pixel Maus-/Wischbewegung
 const GRAVITY = 22;
 const JUMP = 7.5;
 const PLAYER_R = 0.42;
+
+/** Winkel auf den Bereich −π…π bringen. */
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
  * Erkundung: Spielersteuerung, Kamera, Gefolge, Gegner-Patrouillen, Interaktionen.
@@ -178,30 +183,34 @@ export class Explorer {
     this.cam.dist = clamp(this.cam.dist + inp.mouse.wheel * 0.8, 5, 18);
     if (inp.isDown('ArrowLeft')) this.cam.yaw += dt * 2;
     if (inp.isDown('ArrowRight')) this.cam.yaw -= dt * 2;
+    if (inp.locked) {
+      // Mit gefangener Maus folgt die Kamera hinter der Figur her
+      const d = wrapAngle(this.facing + Math.PI - this.cam.yaw);
+      this.cam.yaw += d * Math.min(1, dt * 8);
+    }
 
-    // Bewegung relativ zur Kamera
-    let mx = 0, mz = 0;
-    if (inp.isDown('KeyW', 'ArrowUp')) mz -= 1;
-    if (inp.isDown('KeyS', 'ArrowDown')) mz += 1;
-    if (inp.isDown('KeyA')) mx -= 1;
-    if (inp.isDown('KeyD')) mx += 1;
-    const len = Math.hypot(mx, mz);
-    const moving = len > 0;
+    // Bewegung: A/D drehen die Figur, W/S laufen in Blickrichtung.
+    // W zusammen mit A/D ergibt einen Bogen – so geht man schräg.
+    let turn = 0, fwd = 0;
+    if (inp.isDown('KeyA')) turn += 1;
+    if (inp.isDown('KeyD')) turn -= 1;
+    if (inp.isDown('KeyW', 'ArrowUp')) fwd += 1;
+    if (inp.isDown('KeyS', 'ArrowDown')) fwd -= 1;
+    this.facing += turn * TURN_SPEED * dt;
+    // Maus/Trackpad: Rechtsziehen oder seitliches Wischen dreht ebenfalls (nach rechts = negativ)
+    this.facing -= inp.mouse.turnX * TURN_PER_PIXEL;
+    this.facing = wrapAngle(this.facing);
+    const moving = fwd !== 0;
     if (moving) {
-      mx /= len; mz /= len;
-      const sy = Math.sin(this.cam.yaw), cy = Math.cos(this.cam.yaw);
-      const wx = mx * cy + mz * sy;
-      const wz = -mx * sy + mz * cy;
-      const sp = inp.isDown('ShiftLeft', 'ShiftRight') ? RUN : SPEED;
+      const running = fwd > 0 && inp.isDown('ShiftLeft', 'ShiftRight');
+      const sp = fwd < 0 ? SPEED * 0.6 : running ? RUN : SPEED;
+      const wx = Math.sin(this.facing) * fwd;
+      const wz = Math.cos(this.facing) * fwd;
       const nx = this.pos.x + wx * sp * dt;
       const nz = this.pos.z + wz * sp * dt;
       if (this.world.isWalkable(nx, this.pos.z)) this.pos.x = nx;
       if (this.world.isWalkable(this.pos.x, nz)) this.pos.z = nz;
       this.world.resolve(this.pos, PLAYER_R, this.y);
-      const target = Math.atan2(wx, wz);
-      let d = target - this.facing;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.facing += d * Math.min(1, dt * 14);
       this.stepT += dt * sp;
       if (this.stepT > 2.2 && this.y === 0) { this.stepT = 0; sfx.play('step'); }
     }

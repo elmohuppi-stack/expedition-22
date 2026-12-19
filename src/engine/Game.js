@@ -41,6 +41,11 @@ export class Game {
     this.world.applyState(this.state);
     this.explorer.applyState();
 
+    // ESC gibt die gefangene Maus frei; dann öffnet sich das Pausenmenü
+    this.input.onLockLost = () => {
+      if (this.mode === 'explore') this.openMenu(() => this.ui.pause());
+    };
+
     addEventListener('resize', () => this.resize());
     addEventListener('pointerdown', () => sfx.unlock(), { once: true });
     addEventListener('keydown', () => sfx.unlock(), { once: true });
@@ -78,6 +83,10 @@ export class Game {
     const t = this.clock.elapsedTime;
     this.tweens.update(dt);
     const inp = this.input;
+
+    // Maus nur in der Erkundung fangen – in Dialogen, Menüs und Kämpfen ist sie frei
+    inp.lockAllowed = this.mode === 'explore';
+    if (!inp.lockAllowed) inp.releaseLock();
 
     switch (this.mode) {
       case 'title': {

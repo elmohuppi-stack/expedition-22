@@ -18,7 +18,7 @@ export class UI {
       (this.partyEl = h('div.hud-party')),
       (this.moneyEl = h('div.hud-money')),
       (this.questEl = h('div.hud-quest')),
-      h('div.hud-keys', {}, 'WASD laufen · Umschalt rennen · Leertaste springen · F schlagen · E interagieren · Tab Figur · J Journal · I Gruppe · Esc Menü · Maus ziehen: Kamera'),
+      h('div.hud-keys', {}, 'W/S vor und zurück · A/D drehen · Umschalt rennen · Leertaste springen · F schlagen · E interagieren · Tab Figur · J Journal · I Gruppe · Esc Maus freigeben & Menü · Klick: Maus fangen'),
     );
     this.promptEl = h('div.prompt.hidden');
     this.toasts = h('div.toasts');
@@ -92,7 +92,7 @@ export class UI {
         ),
         h('label.title-easy', {}, easy, ' Entspannter Modus – größere Timing-Fenster, weniger Schaden'),
         h('div.title-controls', {},
-          h('div', {}, h('b', {}, 'Erkunden: '), 'WASD · Maus ziehen · F schlagen · E sprechen · Tab Figur wechseln'),
+          h('div', {}, h('b', {}, 'Erkunden: '), 'W/S laufen · A/D drehen · Klick: Maus fangen · F schlagen · E sprechen · Tab Figur wechseln'),
           h('div', {}, h('b', {}, 'Kämpfen: '), 'Leertaste im goldenen Feld · Ring: Leertaste parieren, Umschalt ausweichen')),
       ),
       h('div.title-foot', {}, 'Prototyp · Three.js · Alle Figuren und Welten sind eigene Entwürfe'),
@@ -268,8 +268,10 @@ export class UI {
       ),
       h('h3', {}, 'Steuerung'),
       h('ul.controls', {},
-        h('li', {}, 'WASD / Pfeiltasten – laufen, Umschalt – rennen, Leertaste – springen'),
-        h('li', {}, 'Maus ziehen / ←→ – Kamera drehen, Mausrad – Zoom'),
+        h('li', {}, 'W/S – vor und zurück, A/D – drehen (W+A/D für schräg), Umschalt – rennen, Leertaste – springen'),
+        h('li', {}, 'Klick ins Spiel – Maus fangen: Mausbewegung dreht die Figur, die Kamera folgt. ESC – Maus freigeben und Menü'),
+        h('li', {}, 'Ohne gefangene Maus: Maus ziehen / ←→ – Kamera drehen, rechte Maustaste ziehen oder Trackpad seitlich wischen – Figur drehen'),
+        h('li', {}, 'Mausrad – Zoom'),
         h('li', {}, 'F – schlagen (Kisten, Überraschungsangriff), E – sprechen / benutzen'),
         h('li', {}, 'Tab – Figur an der Spitze wechseln (Ritter: Mauern, Magierin: Barrieren, Waldläuferin: Spuren)'),
         h('li', {}, 'Kampf: Menü mit Maus, 1–9 oder Pfeilen + Enter; Leertaste im goldenen Feld für Bonusschaden'),
