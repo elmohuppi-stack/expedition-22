@@ -1,6 +1,8 @@
 /** Synthetische Soundeffekte über die Web Audio API – keine Audiodateien nötig. */
 let ctx = null;
 let master = null;
+/** Eigener Ausgang für die Musik, damit „Ton aus“ auch die Musik stummschaltet. */
+let musicOut = null;
 let muted = false;
 
 function ensure() {
@@ -11,9 +13,23 @@ function ensure() {
     master = ctx.createGain();
     master.gain.value = 0.5;
     master.connect(ctx.destination);
+    musicOut = ctx.createGain();
+    musicOut.gain.value = muted ? 0 : 1;
+    musicOut.connect(master);
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
+}
+
+/** AudioContext für die Musik (oder null ohne Web Audio). */
+export function audioContext() {
+  return ensure();
+}
+
+/** Eingang für Musik-Stimmen; wird von „Ton aus“ stummgeschaltet. */
+export function musicOutput() {
+  ensure();
+  return musicOut;
 }
 
 function tone({ freq = 440, to = null, dur = 0.12, type = 'square', vol = 0.15, delay = 0 }) {
@@ -96,5 +112,9 @@ export const sfx = {
     try { SOUNDS[name]?.(); } catch { /* Audio ist optional */ }
   },
   unlock() { ensure(); },
-  toggleMute() { muted = !muted; return muted; },
+  toggleMute() {
+    muted = !muted;
+    if (ctx && musicOut) musicOut.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.05);
+    return muted;
+  },
 };

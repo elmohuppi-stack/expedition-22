@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Input } from './Input.js';
 import { Tweens } from './Tween.js';
 import { sfx } from './Audio.js';
+import { music } from './Music.js';
+import { themeForArea } from '../data/musik.js';
 import { speech } from './Speech.js';
 import { World } from '../world/World.js';
 import { Explorer } from '../world/Explorer.js';
@@ -87,6 +89,7 @@ export class Game {
     this.fadeEl.style.opacity = '1';
     setTimeout(() => {
       this.setArea(id, pos);
+      music.play(themeForArea(id));
       this.save();
       setTimeout(() => {
         this.fadeEl.style.opacity = '0';
@@ -100,6 +103,7 @@ export class Game {
     this.state = state;
     if (easy !== undefined) state.settings.easy = easy;
     this.setArea(gebietOf(state), state.pos);
+    music.play(themeForArea(state.area));
     this.mode = 'explore';
     this.ui.showHud(true);
     this.afterChange();
@@ -307,9 +311,11 @@ export class Game {
     await this.ui.wipe(true);
     this.renderCombat = true;
     this.mode = 'combat';
+    music.play(enemy.enc.boss ? 'boss' : 'kampf');
     const running = this.combat.start(enemy.enc, opts);
     await this.ui.wipe(false);
     const result = await running;
+    music.play(themeForArea(this.world.area.id));
     this.mode = 'transition';
     await this.ui.wipe(true);
     this.renderCombat = false;
