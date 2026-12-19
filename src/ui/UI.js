@@ -8,6 +8,8 @@ import { speech } from '../engine/Speech.js';
 
 const CONFIRM = ['Enter', 'Space', 'KeyE'];
 const CLOSE = ['Escape', 'Backspace', 'KeyQ'];
+/** Spieleübersicht: führt aus dem Spiel zurück zur Sammlung aller Spiele. */
+const OVERVIEW_URL = 'https://games.elmarhepp.de/';
 
 /** HUD, Dialoge und Menüs als HTML über dem 3D-Canvas. */
 export class UI {
@@ -91,6 +93,7 @@ export class UI {
           hasSave ? h('button.btn.primary', { onclick: () => { el.remove(); onContinue(); } }, 'Fortsetzen') : null,
           h('button.btn' + (hasSave ? '' : '.primary'), { onclick: () => { el.remove(); onNew(easy.checked); } }, hasSave ? 'Neues Spiel (überschreibt)' : 'Neues Spiel'),
         ),
+        h('div.title-links', {}, h('a', { href: OVERVIEW_URL }, 'Zur Spieleübersicht ↗')),
         h('label.title-easy', {}, easy, ' Entspannter Modus – größere Timing-Fenster, weniger Schaden'),
         h('div.title-controls', {},
           h('div', {}, h('b', {}, 'Erkunden: '), 'W/S laufen · A/D drehen · Klick: Maus fangen · F schlagen · E sprechen · Tab Figur wechseln'),
@@ -137,7 +140,7 @@ export class UI {
 
   /* ------------------------------ Panels ------------------------------ */
 
-  panel(title, build, { wide = false } = {}) {
+  panel(title, build, { wide = false, tall = false } = {}) {
     return new Promise((resolve) => {
       const body = h('div.panel-body');
       const close = () => {
@@ -146,7 +149,7 @@ export class UI {
         sfx.play('back');
         resolve();
       };
-      const el = h('div.panel-wrap', {}, h('div.panel' + (wide ? '.wide' : ''), {},
+      const el = h('div.panel-wrap', {}, h('div.panel' + (wide ? '.wide' : '') + (tall ? '.tall' : ''), {},
         h('div.panel-head', {}, h('h2', {}, title), h('button.btn.small', { onclick: close }, 'Schließen (Esc)')),
         body));
       const rebuild = () => body.replaceChildren(...build(rebuild));
@@ -262,27 +265,55 @@ export class UI {
   }
 
   pause() {
+    // Aktiver Reiter bleibt beim Neuaufbau des Panels erhalten; jedes Öffnen beginnt beim Menü.
+    let tab = 'menu';
+    const TABS = [['menu', 'Menü'], ['tasten', 'Tastatur & Maus'], ['gamepad', 'Gamepad']];
+    const section = (title, items) => [h('h3', {}, title), h('ul.controls', {}, items.map((t) => h('li', {}, t)))];
+
     return this.panel('Pause', (rebuild) => [
-      h('p', {}, 'Der Spielstand wird automatisch gespeichert.'),
-      h('div.title-buttons', {},
-        h('button.btn', { onclick: () => { this.game.save(true); rebuild(); } }, 'Jetzt speichern'),
-        h('button.btn', { onclick: () => { const m = sfx.toggleMute(); if (m) speech.stop(); this.toast(m ? 'Ton aus' : 'Ton an'); } }, 'Ton an/aus (M)'),
-        h('button.btn', { onclick: () => { this.state.settings.easy = !this.state.settings.easy; this.game.save(); rebuild(); } }, `Entspannter Modus: ${this.state.settings.easy ? 'an' : 'aus'}`),
-        // Relativ zur Spiel-Adresse (/games/expedition/): zwei Ordner höher liegt die Spielesammlung mit allen Spielen
-        h('a.btn', { href: '../../', onclick: () => this.game.save() }, 'Zur Spieleübersicht'),
-      ),
-      h('h3', {}, 'Steuerung'),
-      h('ul.controls', {},
-        h('li', {}, 'W/S – vor und zurück, A/D – drehen (W+A/D für schräg), Umschalt – rennen, Leertaste – springen'),
-        h('li', {}, 'Klick ins Spiel – Maus fangen: Mausbewegung dreht die Umgebung um die Figur. ESC – Maus freigeben und Menü'),
-        h('li', {}, 'Ohne gefangene Maus: Maus ziehen / ←→ – Kamera drehen, rechte Maustaste ziehen oder Trackpad seitlich wischen – Umgebung drehen'),
-        h('li', {}, 'Mausrad – Zoom'),
-        h('li', {}, 'Gamepad: linker Stick laufen · rechter Stick Kamera · A bestätigen/sprechen · X springen/parieren · B zurück · Y schlagen · RT rennen/ausweichen · LB Gruppe · RB Figur wechseln · Select Journal · Start Pause'),
-        h('li', {}, 'F – schlagen (Kisten, Überraschungsangriff), E – sprechen / benutzen'),
-        h('li', {}, 'Tab – Figur an der Spitze wechseln (Ritter: Mauern, Magierin: Barrieren, Waldläuferin: Spuren)'),
-        h('li', {}, 'Kampf: Menü mit Maus, 1–9 oder Pfeilen + Enter; Leertaste im goldenen Feld für Bonusschaden'),
-        h('li', {}, 'Verteidigung: Leertaste = Parieren (eng, Gegenangriff), Umschalt = Ausweichen (leichter)')),
-    ]);
+      h('div.tabs', { role: 'tablist' }, TABS.map(([id, label]) =>
+        h('button.tab' + (tab === id ? '.on' : ''), { role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; rebuild(); } }, label))),
+
+      tab === 'menu' ? h('div.tab-body', {},
+        h('p', {}, 'Der Spielstand wird automatisch gespeichert.'),
+        h('div.menu-grid', {},
+          h('button.btn', { onclick: () => { this.game.save(true); rebuild(); } }, 'Jetzt speichern'),
+          h('button.btn', { onclick: () => { const m = sfx.toggleMute(); if (m) speech.stop(); this.toast(m ? 'Ton aus' : 'Ton an'); } }, 'Ton an/aus (M)'),
+          h('button.btn', { onclick: () => { this.state.settings.easy = !this.state.settings.easy; this.game.save(); rebuild(); } }, `Entspannter Modus: ${this.state.settings.easy ? 'an' : 'aus'}`),
+        ),
+        h('a.btn.overview', { href: OVERVIEW_URL, onclick: () => this.game.save() }, 'Zur Spieleübersicht ↗'),
+      ) : null,
+
+      tab === 'tasten' ? h('div.tab-body', {},
+        ...section('Erkunden', [
+          'W/S vor und zurück · A/D drehen (W+A/D für schräg)',
+          'Umschalt rennen · Leertaste springen',
+          'F schlagen (Kisten, Überraschungsangriff) · E sprechen / benutzen',
+          'Tab Figur an der Spitze wechseln (Ritter: Mauern · Magierin: Barrieren · Waldläuferin: Spuren)',
+          'J Journal · I Gruppe',
+        ]),
+        ...section('Kamera & Maus', [
+          'Klick ins Spiel: Maus fangen, Mausbewegung dreht die Umgebung um die Figur',
+          'ESC: Maus freigeben und Menü öffnen',
+          'Ohne gefangene Maus: Maus ziehen oder ←→ drehen die Kamera; rechte Maustaste ziehen bzw. Trackpad seitlich wischen dreht die Umgebung',
+          'Mausrad: Zoom',
+        ]),
+        ...section('Kampf', [
+          'Menü mit Maus, 1–9 oder Pfeilen + Enter',
+          'Leertaste im goldenen Feld: Bonusschaden',
+          'Verteidigung: Leertaste = Parieren (eng, Gegenangriff) · Umschalt = Ausweichen (leichter)',
+        ]),
+      ) : null,
+
+      tab === 'gamepad' ? h('div.tab-body', {},
+        ...section('Gamepad', [
+          'Linker Stick laufen · rechter Stick Kamera',
+          'A bestätigen / sprechen · X springen / parieren · B zurück · Y schlagen',
+          'RT rennen / ausweichen · LB Gruppe · RB Figur wechseln',
+          'Select Journal · Start Pause',
+        ]),
+      ) : null,
+    ].filter(Boolean), { tall: true });
   }
 
   ending() {
