@@ -20,3 +20,6 @@ export const STONES = { x0: -28.6, x1: -20.4, z: -44, half: 1.0 };
 export const CLEARING = { x: 0, z: -60, r: 10 };
 export const RUIN = { x: 30, z: -8, half: 3.5 };
 export const SHRINE = { x: -32, z: -22 };
+
+/** Das ganze Gebiet als ein Objekt: World.js bekommt es beim Aufbau übergeben. */
+export default { BOUNDS, VILLAGE_Z, PATHS, PLAZA, LAKE, STONES, CLEARING, RUIN, SHRINE };

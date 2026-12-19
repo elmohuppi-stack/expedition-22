@@ -2,12 +2,11 @@ import * as THREE from 'three';
 import { plastic, makeFigure, mesh } from '../characters/Figure.js';
 import { seeded, distToSegment, dist2, lerp } from '../engine/util.js';
 import * as P from './Props.js';
-// Gebiet 1 (Grenzdorf und Wald): Geografie liegt in den Datendateien
-import { BOUNDS, VILLAGE_Z, PATHS, PLAZA, LAKE, STONES, CLEARING, RUIN, SHRINE } from '../data/area1.js';
+import AREA1 from '../data/area1.js';
 
-function pathDist(x, z) {
+function pathDist(paths, x, z) {
   let d = Infinity;
-  for (const p of PATHS) {
+  for (const p of paths) {
     for (let i = 0; i < p.length - 1; i++) d = Math.min(d, distToSegment(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]));
   }
   return d;
@@ -19,7 +18,9 @@ function grayOf(c) {
 }
 
 export class World {
-  constructor() {
+  /** `area` beschreibt die Geografie (Grenzen, Wege, Plätze, Wasser ...), siehe src/data/. */
+  constructor(area = AREA1) {
+    this.area = area;
     this.scene = new THREE.Scene();
     this.colliders = [];
     this.crates = [];
@@ -74,14 +75,14 @@ export class World {
   }
 
   isWater(x, z) {
-    const d = dist2(x, z, LAKE.x, LAKE.z);
-    if (d > LAKE.r || d < LAKE.island) return false;
-    if (this.stonesRevealed && Math.abs(z - STONES.z) < STONES.half && x > STONES.x0 && x < STONES.x1) return false;
+    const d = dist2(x, z, this.area.LAKE.x, this.area.LAKE.z);
+    if (d > this.area.LAKE.r || d < this.area.LAKE.island) return false;
+    if (this.stonesRevealed && Math.abs(z - this.area.STONES.z) < this.area.STONES.half && x > this.area.STONES.x0 && x < this.area.STONES.x1) return false;
     return true;
   }
 
   isWalkable(x, z) {
-    if (x < BOUNDS.minX || x > BOUNDS.maxX || z < BOUNDS.minZ || z > BOUNDS.maxZ) return false;
+    if (x < this.area.BOUNDS.minX || x > this.area.BOUNDS.maxX || z < this.area.BOUNDS.minZ || z > this.area.BOUNDS.maxZ) return false;
     return !this.isWater(x, z);
   }
 
@@ -186,19 +187,19 @@ export class World {
   /* ------------------------------ Klötzchen-Boden ------------------------------ */
 
   zoneColor(x, z) {
-    if (dist2(x, z, LAKE.x, LAKE.z) < LAKE.r + 0.5) return dist2(x, z, LAKE.x, LAKE.z) < LAKE.island + 0.5 ? [0xe8d29a, 'sand', true] : [0x3a7fc4, 'water', false];
-    if (dist2(x, z, PLAZA.x, PLAZA.z) < PLAZA.r) return [0xd8d0c0, 'plaza', false];
-    if (pathDist(x, z) < 2.0) return [0xe8d29a, z < VILLAGE_Z ? 'forestpath' : 'path', false];
-    if (dist2(x, z, CLEARING.x, CLEARING.z) < CLEARING.r) return [0x6c8f3a, 'clearing', true];
-    if (z >= VILLAGE_Z) return [0x7cc46a, 'village', true];
+    if (dist2(x, z, this.area.LAKE.x, this.area.LAKE.z) < this.area.LAKE.r + 0.5) return dist2(x, z, this.area.LAKE.x, this.area.LAKE.z) < this.area.LAKE.island + 0.5 ? [0xe8d29a, 'sand', true] : [0x3a7fc4, 'water', false];
+    if (dist2(x, z, this.area.PLAZA.x, this.area.PLAZA.z) < this.area.PLAZA.r) return [0xd8d0c0, 'plaza', false];
+    if (pathDist(this.area.PATHS, x, z) < 2.0) return [0xe8d29a, z < this.area.VILLAGE_Z ? 'forestpath' : 'path', false];
+    if (dist2(x, z, this.area.CLEARING.x, this.area.CLEARING.z) < this.area.CLEARING.r) return [0x6c8f3a, 'clearing', true];
+    if (z >= this.area.VILLAGE_Z) return [0x7cc46a, 'village', true];
     return [0x4f9a4a, 'forest', true];
   }
 
   buildGround() {
     const T = 2; // Plattengröße
-    const nx = Math.ceil((BOUNDS.maxX - BOUNDS.minX + 4) / T);
-    const nz = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ + 4) / T);
-    const x0 = BOUNDS.minX - 2, z0 = BOUNDS.minZ - 2;
+    const nx = Math.ceil((this.area.BOUNDS.maxX - this.area.BOUNDS.minX + 4) / T);
+    const nz = Math.ceil((this.area.BOUNDS.maxZ - this.area.BOUNDS.minZ + 4) / T);
+    const x0 = this.area.BOUNDS.minX - 2, z0 = this.area.BOUNDS.minZ - 2;
 
     const tileGeo = new THREE.BoxGeometry(T - 0.04, 0.4, T - 0.04);
     const studGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.14, 12);
@@ -225,7 +226,7 @@ export class World {
         m.makeTranslation(x, y, z);
         tiles.setMatrixAt(ti, m);
         tiles.setColorAt(ti, col);
-        const forest = z < VILLAGE_Z;
+        const forest = z < this.area.VILLAGE_Z;
         if (forest) this.groundForest.push({ mesh: tiles, i: ti, base: col.clone() });
         ti++;
         if (stud) {
@@ -262,10 +263,10 @@ export class World {
 
     // Wasser
     const water = new THREE.Mesh(
-      new THREE.CylinderGeometry(LAKE.r, LAKE.r, 0.1, 40),
+      new THREE.CylinderGeometry(this.area.LAKE.r, this.area.LAKE.r, 0.1, 40),
       new THREE.MeshStandardMaterial({ color: 0x5fb0f0, transparent: true, opacity: 0.75, roughness: 0.1, metalness: 0.1 }),
     );
-    water.position.set(LAKE.x, -0.12, LAKE.z);
+    water.position.set(this.area.LAKE.x, -0.12, this.area.LAKE.z);
     this.scene.add(water);
     this.water = water;
   }
@@ -289,8 +290,8 @@ export class World {
     }
     this.add(P.tower(M), 12, 36);
     this.circle(12, 36, 2.3, 9);
-    this.add(P.well(M), PLAZA.x, PLAZA.z);
-    this.circle(PLAZA.x, PLAZA.z, 1.3, 3);
+    this.add(P.well(M), this.area.PLAZA.x, this.area.PLAZA.z);
+    this.circle(this.area.PLAZA.x, this.area.PLAZA.z, 1.3, 3);
     this.add(P.stall(M), 10, 46);
     this.box(10, 46, 2.7, 1.1, 3);
     this.add(P.anvil(M), -10, 50);
@@ -312,16 +313,16 @@ export class World {
     for (const [x0, x1] of [[-46, -3], [3, 46]]) {
       for (let x = x0; x < x1; x += 4) {
         const len = Math.min(4, x1 - x);
-        this.add(P.fence(M, len), x + len / 2, VILLAGE_Z);
-        this.box(x + len / 2, VILLAGE_Z, len, 0.3, 0.8);
+        this.add(P.fence(M, len), x + len / 2, this.area.VILLAGE_Z);
+        this.box(x + len / 2, this.area.VILLAGE_Z, len, 0.3, 0.8);
       }
     }
 
     const rnd = seeded(7);
     const colors = [0xff6b8b, 0xffd23f, 0xffffff, 0x9b59d0, 0xff8c42];
     for (let i = 0; i < 70; i++) {
-      const x = -44 + rnd() * 88, z = VILLAGE_Z + 1 + rnd() * 26;
-      if (pathDist(x, z) < 2.4 || dist2(x, z, PLAZA.x, PLAZA.z) < 8) continue;
+      const x = -44 + rnd() * 88, z = this.area.VILLAGE_Z + 1 + rnd() * 26;
+      if (pathDist(this.area.PATHS, x, z) < 2.4 || dist2(x, z, this.area.PLAZA.x, this.area.PLAZA.z) < 8) continue;
       this.add(P.flower(M, colors[i % colors.length]), x, z);
     }
     for (const [x, z, k] of [[-34, 50, 'apple'], [-38, 40, 'round'], [34, 46, 'apple'], [38, 34, 'round'], [-30, 55, 'fir'], [30, 56, 'round'], [16, 32, 'apple'], [-16, 32, 'round'], [40, 54, 'fir']]) {
@@ -345,16 +346,16 @@ export class World {
     const M = this.fM;
     const rnd = seeded(42);
     const blocked = (x, z) =>
-      pathDist(x, z) < 3.3 ||
-      dist2(x, z, LAKE.x, LAKE.z) < LAKE.r + 2.5 ||
-      dist2(x, z, CLEARING.x, CLEARING.z) < CLEARING.r + 1 ||
-      (Math.abs(x - RUIN.x) < RUIN.half + 4 && Math.abs(z - RUIN.z) < RUIN.half + 4) ||
-      dist2(x, z, SHRINE.x, SHRINE.z) < 7 ||
+      pathDist(this.area.PATHS, x, z) < 3.3 ||
+      dist2(x, z, this.area.LAKE.x, this.area.LAKE.z) < this.area.LAKE.r + 2.5 ||
+      dist2(x, z, this.area.CLEARING.x, this.area.CLEARING.z) < this.area.CLEARING.r + 1 ||
+      (Math.abs(x - this.area.RUIN.x) < this.area.RUIN.half + 4 && Math.abs(z - this.area.RUIN.z) < this.area.RUIN.half + 4) ||
+      dist2(x, z, this.area.SHRINE.x, this.area.SHRINE.z) < 7 ||
       dist2(x, z, 15, -18) < 6;
     const placed = [];
     for (let i = 0; i < 420 && placed.length < 190; i++) {
-      const x = BOUNDS.minX + 1 + rnd() * (BOUNDS.maxX - BOUNDS.minX - 2);
-      const z = BOUNDS.minZ + 1 + rnd() * (VILLAGE_Z - 3 - BOUNDS.minZ);
+      const x = this.area.BOUNDS.minX + 1 + rnd() * (this.area.BOUNDS.maxX - this.area.BOUNDS.minX - 2);
+      const z = this.area.BOUNDS.minZ + 1 + rnd() * (this.area.VILLAGE_Z - 3 - this.area.BOUNDS.minZ);
       if (blocked(x, z) || placed.some(([px, pz]) => dist2(x, z, px, pz) < 2.6)) continue;
       // Begegnungsorte frei halten (Zahlen aus data/enemies.js grob übernommen)
       placed.push([x, z]);
@@ -376,14 +377,14 @@ export class World {
     }
     const colors = [0xff6b8b, 0xffd23f, 0x7fe7ff, 0xffffff];
     for (let i = 0; i < 160; i++) {
-      const x = BOUNDS.minX + rnd() * (BOUNDS.maxX - BOUNDS.minX);
-      const z = BOUNDS.minZ + rnd() * (VILLAGE_Z - BOUNDS.minZ - 2);
-      if (pathDist(x, z) < 2.2 || dist2(x, z, LAKE.x, LAKE.z) < LAKE.r + 0.5) continue;
+      const x = this.area.BOUNDS.minX + rnd() * (this.area.BOUNDS.maxX - this.area.BOUNDS.minX);
+      const z = this.area.BOUNDS.minZ + rnd() * (this.area.VILLAGE_Z - this.area.BOUNDS.minZ - 2);
+      if (pathDist(this.area.PATHS, x, z) < 2.2 || dist2(x, z, this.area.LAKE.x, this.area.LAKE.z) < this.area.LAKE.r + 0.5) continue;
       this.add(P.flower(M, colors[i % colors.length]), x, z);
     }
     for (let i = 0; i < 40; i++) {
-      const x = BOUNDS.minX + rnd() * (BOUNDS.maxX - BOUNDS.minX);
-      const z = BOUNDS.minZ + rnd() * (VILLAGE_Z - BOUNDS.minZ - 2);
+      const x = this.area.BOUNDS.minX + rnd() * (this.area.BOUNDS.maxX - this.area.BOUNDS.minX);
+      const z = this.area.BOUNDS.minZ + rnd() * (this.area.VILLAGE_Z - this.area.BOUNDS.minZ - 2);
       if (blocked(x, z)) continue;
       this.add(P.bush(M, 0.7 + rnd() * 0.5), x, z);
     }
@@ -400,8 +401,8 @@ export class World {
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       if (Math.abs(Math.sin(a) - 1) < 0.15 && Math.cos(a) > -0.1) continue;
-      const x = CLEARING.x + Math.cos(a) * CLEARING.r, z = CLEARING.z + Math.sin(a) * CLEARING.r;
-      if (z > CLEARING.z + 8) continue;
+      const x = this.area.CLEARING.x + Math.cos(a) * this.area.CLEARING.r, z = this.area.CLEARING.z + Math.sin(a) * this.area.CLEARING.r;
+      if (z > this.area.CLEARING.z + 8) continue;
       this.add(P.bigMushroom(M, 1.4, 0x9b59d0), x, z);
       this.circle(x, z, 0.7, 5);
     }
@@ -413,7 +414,7 @@ export class World {
   buildSpecials() {
     const M = this.fM;
     // Ruine mit rissiger Mauer (Konrad)
-    const { x: rx, z: rz, half } = RUIN;
+    const { x: rx, z: rz, half } = this.area.RUIN;
     const wallN = this.add(P.stoneWall(M, half * 2 + 0.6), rx, rz - half);
     const wallS = this.add(P.stoneWall(M, half * 2 + 0.6), rx, rz + half);
     const wallE = this.add(P.stoneWall(M, half * 2), rx + half, rz, Math.PI / 2);
@@ -437,7 +438,7 @@ export class World {
     this.addChest('ruine', rx + 1, rz, { coins: 50, crystals: 1, items: { grosstrank: 1 } }, M, -Math.PI / 2);
 
     // Schrein mit magischer Barriere (Mira)
-    const { x: sx, z: sz } = SHRINE;
+    const { x: sx, z: sz } = this.area.SHRINE;
     const plat = mesh(new THREE.CylinderGeometry(4, 4.2, 0.16, 28), M(0xcfc8b8, { roughness: 0.8 }), sx, 0.05, sz);
     this.scene.add(plat);
     for (let i = 0; i < 6; i++) {
@@ -454,19 +455,19 @@ export class World {
     this.specials.barrier = { x: sx, z: sz + 3.2, mesh: dome, collider: this.circle(sx, sz, 2.6, 6), needs: 'mira', done: false };
 
     // See mit Insel und versteckten Trittsteinen (Wren)
-    const island = mesh(new THREE.CylinderGeometry(LAKE.island, LAKE.island + 0.3, 0.2, 24), M(0x6fae4a), LAKE.x, -0.02, LAKE.z);
+    const island = mesh(new THREE.CylinderGeometry(this.area.LAKE.island, this.area.LAKE.island + 0.3, 0.2, 24), M(0x6fae4a), this.area.LAKE.x, -0.02, this.area.LAKE.z);
     this.scene.add(island);
-    this.add(P.tree(M, 'round', 0.8), LAKE.x - 1.5, LAKE.z - 1.2);
-    this.circle(LAKE.x - 1.5, LAKE.z - 1.2, 0.4, 5);
-    this.addChest('insel', LAKE.x + 0.5, LAKE.z + 0.6, { coins: 60, crystals: 1, items: { energietrank: 2 } }, M, Math.PI / 2);
-    const tracks = this.add(P.footprints(M), STONES.x1 + 1.6, STONES.z + 1.8, Math.PI / 2 + 0.2);
+    this.add(P.tree(M, 'round', 0.8), this.area.LAKE.x - 1.5, this.area.LAKE.z - 1.2);
+    this.circle(this.area.LAKE.x - 1.5, this.area.LAKE.z - 1.2, 0.4, 5);
+    this.addChest('insel', this.area.LAKE.x + 0.5, this.area.LAKE.z + 0.6, { coins: 60, crystals: 1, items: { energietrank: 2 } }, M, Math.PI / 2);
+    const tracks = this.add(P.footprints(M), this.area.STONES.x1 + 1.6, this.area.STONES.z + 1.8, Math.PI / 2 + 0.2);
     const stones = new THREE.Group();
-    for (let x = STONES.x1 - 0.6; x > STONES.x0; x -= 1.6) {
-      const st = mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.3, 10), M(0xa39e92, { roughness: 0.9 }), x, -0.6, STONES.z + (Math.random() - 0.5) * 0.3);
+    for (let x = this.area.STONES.x1 - 0.6; x > this.area.STONES.x0; x -= 1.6) {
+      const st = mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.3, 10), M(0xa39e92, { roughness: 0.9 }), x, -0.6, this.area.STONES.z + (Math.random() - 0.5) * 0.3);
       stones.add(st);
     }
     this.scene.add(stones);
-    this.specials.stones = { x: STONES.x1 + 1.4, z: STONES.z, group: stones, tracks, needs: 'wren', done: false };
+    this.specials.stones = { x: this.area.STONES.x1 + 1.4, z: this.area.STONES.z, group: stones, tracks, needs: 'wren', done: false };
 
     // Wrens Lager: Ring aus kleinen Pilzen
     for (let i = 0; i < 8; i++) {
@@ -589,7 +590,7 @@ export class World {
 
   /** Nebel wird im grauen Wald dichter und farbloser. */
   updateAtmosphere(px, pz) {
-    const inForest = Math.min(1, Math.max(0, (VILLAGE_Z + 4 - pz) / 14));
+    const inForest = Math.min(1, Math.max(0, (this.area.VILLAGE_Z + 4 - pz) / 14));
     const k = inForest * this.gray;
     this.scene.fog.color.copy(this.skyColor).lerp(this.grayFogColor, k);
     this.scene.background.copy(this.scene.fog.color);
