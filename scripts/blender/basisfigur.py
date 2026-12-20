@@ -73,6 +73,9 @@ bone('Bein_L', (-0.115, 0, 0.6), (-0.115, 0, 0.35), 'Huefte')
 bone('Unterbein_L', (-0.115, 0, 0.35), (-0.115, 0, 0.1), 'Bein_L')
 bone('Bein_R', (0.115, 0, 0.6), (0.115, 0, 0.35), 'Huefte')
 bone('Unterbein_R', (0.115, 0, 0.35), (0.115, 0, 0.1), 'Bein_R')
+# Knöchel: dreht den Fuß gegen die Beinbewegung, damit er im Stand flach bleibt
+bone('Fuss_L', (-0.115, 0, 0.1), (-0.115, 0, 0.05), 'Unterbein_L')
+bone('Fuss_R', (0.115, 0, 0.1), (0.115, 0, 0.05), 'Unterbein_R')
 bpy.ops.object.mode_set(mode='OBJECT')
 
 
@@ -129,8 +132,8 @@ leg_l = part('Bein_L', 'cube', (-0.115, 0, 0.475), (0.21, 0.26, 0.25), 'Bein_L',
 leg_r = part('Bein_R', 'cube', (0.115, 0, 0.475), (0.21, 0.26, 0.25), 'Bein_R', bevel=0.04)
 shin_l = part('Unterbein_L', 'cube', (-0.115, 0, 0.225), (0.21, 0.26, 0.25), 'Unterbein_L', bevel=0.04)
 shin_r = part('Unterbein_R', 'cube', (0.115, 0, 0.225), (0.21, 0.26, 0.25), 'Unterbein_R', bevel=0.04)
-foot_l = part('Fuss_L', 'cube', (-0.115, -0.035, 0.1), (0.22, 0.33, 0.1), 'Unterbein_L', bevel=0.04)
-foot_r = part('Fuss_R', 'cube', (0.115, -0.035, 0.1), (0.22, 0.33, 0.1), 'Unterbein_R', bevel=0.04)
+foot_l = part('Fuss_L', 'cube', (-0.115, -0.035, 0.1), (0.22, 0.33, 0.1), 'Fuss_L', bevel=0.04)
+foot_r = part('Fuss_R', 'cube', (0.115, -0.035, 0.1), (0.22, 0.33, 0.1), 'Fuss_R', bevel=0.04)
 
 # Vorschau-Farben
 for obj, key in [(hips, 'hose'), (torso, 'hemd'), (neck, 'haut'), (head, 'haut'),
@@ -157,18 +160,25 @@ def key_rot(bone_name, frames):
 
 
 def key_hip(frames):
+    # Die lokale Y-Achse des Hüftknochens zeigt nach oben (entlang des Knochens), also wird
+    # die Absenkung dort eingetragen und nicht auf der Z-Achse des Pose-Raums.
     pb = rig.pose.bones['Huefte']
-    for frame, z in frames:
-        pb.location = (0, 0, z)
+    for frame, dz in frames:
+        pb.location = (0, dz, 0)
         pb.keyframe_insert('location', frame=frame)
 
 
 r = math.radians
 key_rot('Bein_L', [(0, r(-25)), (12, r(25)), (24, r(-25))])
 key_rot('Bein_R', [(0, r(25)), (12, r(-25)), (24, r(25))])
-key_rot('Unterbein_L', [(0, 0), (12, 0), (18, r(40)), (24, 0)])
-key_rot('Unterbein_R', [(0, 0), (6, r(40)), (12, 0), (24, 0)])
-key_hip([(0, 0), (6, 0.03), (12, 0), (18, 0.03), (24, 0)])
+key_rot('Unterbein_L', [(0, 0), (12, 0), (18, r(35)), (24, 0)])
+key_rot('Unterbein_R', [(0, 0), (6, r(35)), (12, 0), (24, 0)])
+# Fuß = -(Oberschenkel + Unterschenkel): bleibt in der Stand-Phase waagerecht
+key_rot('Fuss_L', [(0, r(25)), (6, 0), (12, r(-25)), (18, 0), (24, r(25))])
+key_rot('Fuss_R', [(0, r(-25)), (6, 0), (12, r(25)), (18, 0), (24, r(-25))])
+# Beine in den Extremstellungen (0, 12, 24) sind schräg, die Hüfte sinkt um cos(25°)·0,6 ≈ 0,055
+# ab, damit die Füße am Boden bleiben. Bei senkrechten Beinen (6, 18) steht sie auf Normalhöhe.
+key_hip([(0, -0.055), (6, 0), (12, -0.055), (18, 0), (24, -0.055)])
 key_rot('Wirbel', [(0, r(3.5)), (12, r(-3.5)), (24, r(3.5))])
 rig.animation_data.action.name = 'Gehen'
 rig.pose.bones['Huefte'].location = (0, 0, 0)

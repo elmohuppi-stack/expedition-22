@@ -165,8 +165,11 @@ function normalizeRig(gltf) {
   const headWorld = new Map(bones.map((b) => [b, b.getWorldPosition(new THREE.Vector3())]));
   const restInv = new Map(bones.map((b) => [b.name, b.quaternion.clone().invert()]));
 
-  // Drehkanäle: Werte relativ zur alten Ruhelage in Werte relativ zur neuen umrechnen
   for (const clip of gltf.animations) {
+    // Positionsspuren der Knochen außer der Hüfte entfernen: Blender schreibt dort eine
+    // Länge in die Spur, die die neue Ruhelage überschreibt und die Unterschenkel verschiebt.
+    clip.tracks = clip.tracks.filter((tr) => !(tr.name.endsWith('.position') && !tr.name.startsWith('Huefte.')));
+    // Drehkanäle: Werte relativ zur alten Ruhelage in Werte relativ zur neuen umrechnen
     for (const tr of clip.tracks) {
       if (!tr.name.endsWith('.quaternion')) continue;
       const inv = restInv.get(tr.name.slice(0, -'.quaternion'.length));
