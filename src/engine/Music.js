@@ -4,13 +4,15 @@
  * läuft. Beim Themenwechsel blendet das alte Thema aus und das neue ein.
  */
 import { THEMES } from '../data/musik.js';
-import { audioContext, musicOutput } from './Audio.js';
+import { audioContext, audioPrefs, musicOutput } from './Audio.js';
 
 const TICK_MS = 25;
 const LOOKAHEAD_S = 0.15;
 const FADE_S = 0.8;
 
 let current = null;
+/** Thema, das gerade gewünscht ist. Bei „Musik aus“ merkt es sich der Planer nur. */
+let wanted = null;
 
 function hz(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -56,8 +58,24 @@ function fadeOut(track) {
 }
 
 export const music = {
-  /** Spielt das Thema `id`. Läuft es schon, passiert nichts. */
+  /** Wünscht das Thema `id`. Ist Musik aus, startet nichts; beim Einschalten läuft es dann an. */
   play(id) {
+    wanted = id;
+    if (!audioPrefs.musik.an) return;
+    this.start(id);
+  },
+
+  /** Nach einer Änderung der Musik-Einstellung: an → gewünschtes Thema starten, aus → ausblenden. */
+  sync() {
+    if (!audioPrefs.musik.an) {
+      if (current) { fadeOut(current); current = null; }
+      return;
+    }
+    if (wanted && current?.id !== wanted) this.start(wanted);
+  },
+
+  /** Startet das Thema `id` und blendet das laufende aus. */
+  start(id) {
     if (current?.id === id) return;
     const c = audioContext();
     if (!c || !THEMES[id]) return;

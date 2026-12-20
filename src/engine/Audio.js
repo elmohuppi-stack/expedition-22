@@ -1,9 +1,18 @@
+import { AUDIO_DEFAULTS } from '../data/audio.js';
+
 /** Synthetische Soundeffekte über die Web Audio API – keine Audiodateien nötig. */
 let ctx = null;
 let master = null;
-/** Eigener Ausgang für die Musik, damit „Ton aus“ auch die Musik stummschaltet. */
+/** Eigene Ausgänge für Musik und Geräusche, damit Lautstärke und An/Aus je Kategorie greifen. */
 let musicOut = null;
+let sfxOut = null;
 let muted = false;
+
+/** Aktuelle Ton-Einstellungen (state.settings.audio); werden über setAudioPrefs gesetzt. */
+export const audioPrefs = structuredClone(AUDIO_DEFAULTS);
+
+/** Musik-Pegel relativ zum Master; etwas leiser als die Geräusche. */
+const MUSIC_LEVEL = 0.8;
 
 function ensure() {
   if (!ctx) {
@@ -14,11 +23,35 @@ function ensure() {
     master.gain.value = 0.5;
     master.connect(ctx.destination);
     musicOut = ctx.createGain();
-    musicOut.gain.value = muted ? 0 : 1;
     musicOut.connect(master);
+    sfxOut = ctx.createGain();
+    sfxOut.connect(master);
+    applyGains(0);
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
+}
+
+/** Setzt die Pegel der beiden Ausgänge aus Einstellungen und „Ton aus“ (M). */
+function applyGains(fade = 0.05) {
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const music = muted || !audioPrefs.musik.an ? 0 : audioPrefs.musik.lautstaerke * MUSIC_LEVEL;
+  const sfx = muted || !audioPrefs.geraeusche.an ? 0 : audioPrefs.geraeusche.lautstaerke;
+  musicOut.gain.setTargetAtTime(music, now, fade);
+  sfxOut.gain.setTargetAtTime(sfx, now, fade);
+}
+
+/** Übernimmt Ton-Einstellungen, z. B. aus dem Spielstand oder dem Pausenmenü. */
+export function setAudioPrefs(prefs) {
+  for (const key of Object.keys(audioPrefs)) Object.assign(audioPrefs[key], prefs?.[key] ?? {});
+  applyGains();
+}
+
+/** Lautstärke für Dialoge (0 = aus). */
+export function speechLevel() {
+  if (muted || !audioPrefs.gespraeche.an) return 0;
+  return audioPrefs.gespraeche.lautstaerke;
 }
 
 /** AudioContext für die Musik (oder null ohne Web Audio). */
@@ -32,9 +65,14 @@ export function musicOutput() {
   return musicOut;
 }
 
+/** Geräusche sind hörbar, wenn sie nicht stumm und eingeschaltet sind. */
+function sfxAllowed() {
+  return !muted && audioPrefs.geraeusche.an;
+}
+
 function tone({ freq = 440, to = null, dur = 0.12, type = 'square', vol = 0.15, delay = 0 }) {
   const c = ensure();
-  if (!c || muted) return;
+  if (!c || !sfxAllowed()) return;
   const t0 = c.currentTime + delay;
   const osc = c.createOscillator();
   const g = c.createGain();
@@ -44,14 +82,14 @@ function tone({ freq = 440, to = null, dur = 0.12, type = 'square', vol = 0.15, 
   g.gain.setValueAtTime(0.0001, t0);
   g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(g).connect(master);
+  osc.connect(g).connect(sfxOut);
   osc.start(t0);
   osc.stop(t0 + dur + 0.02);
 }
 
 function noise({ dur = 0.15, vol = 0.2, freq = 1200, delay = 0, q = 1 }) {
   const c = ensure();
-  if (!c || muted) return;
+  if (!c || !sfxAllowed()) return;
   const t0 = c.currentTime + delay;
   const len = Math.floor(c.sampleRate * dur);
   const buf = c.createBuffer(1, len, c.sampleRate);
@@ -65,7 +103,7 @@ function noise({ dur = 0.15, vol = 0.2, freq = 1200, delay = 0, q = 1 }) {
   f.Q.value = q;
   const g = c.createGain();
   g.gain.value = vol;
-  src.connect(f).connect(g).connect(master);
+  src.connect(f).connect(g).connect(sfxOut);
   src.start(t0);
 }
 
@@ -114,7 +152,7 @@ export const sfx = {
   unlock() { ensure(); },
   toggleMute() {
     muted = !muted;
-    if (ctx && musicOut) musicOut.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.05);
+    applyGains();
     return muted;
   },
 };

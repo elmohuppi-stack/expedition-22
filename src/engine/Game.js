@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Input } from './Input.js';
 import { Tweens } from './Tween.js';
-import { sfx } from './Audio.js';
+import { sfx, setAudioPrefs } from './Audio.js';
 import { music } from './Music.js';
 import { themeForArea } from '../data/musik.js';
 import { speech } from './Speech.js';
@@ -98,10 +98,18 @@ export class Game {
     }, 260);
   }
 
+  /** Übernimmt die Ton-Einstellungen sofort; mit save speichert der Spielstand sie. */
+  applyAudio(save = true) {
+    setAudioPrefs(this.state.settings.audio);
+    music.sync();
+    if (save) this.save();
+  }
+
   begin(state, easy) {
     sfx.unlock();
     this.state = state;
     if (easy !== undefined) state.settings.easy = easy;
+    setAudioPrefs(state.settings.audio);
     this.setArea(gebietOf(state), state.pos);
     music.play(themeForArea(state.area));
     this.mode = 'explore';

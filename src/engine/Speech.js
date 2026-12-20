@@ -4,7 +4,7 @@
  * Hauptweg: vorab mit Gemini-TTS erzeugte MP3s unter public/audio/dialog/ (siehe scripts/vertonen.mjs).
  * Fehlt eine Datei, spricht die eingebaute Web Speech API (speechSynthesis) als Notlösung.
  */
-import { isMuted } from './Audio.js';
+import { speechLevel } from './Audio.js';
 import { dialogKey } from '../data/dialogKey.js';
 
 // Notlösung: Browser-Stimmen mit Tonhöhe und Tempo pro Sprecher
@@ -48,13 +48,13 @@ function pickVoice(speaker, profile) {
 }
 
 function speakWithBrowser(speaker, text) {
-  if (!synth || isMuted()) return;
+  if (!synth || speechLevel() === 0) return;
   const profile = PROFILES[speaker] || DEFAULT_PROFILE;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'de-DE';
   u.pitch = profile.pitch;
   u.rate = profile.rate;
-  u.volume = 1;
+  u.volume = speechLevel();
   const voice = pickVoice(speaker, profile);
   if (voice) u.voice = voice;
   utter = u;
@@ -65,9 +65,10 @@ function speakWithBrowser(speaker, text) {
 export const speech = {
   /** Spricht eine Zeile. Vorherige Äußerungen werden abgebrochen. */
   say(speaker, text) {
-    if (isMuted()) return;
+    if (speechLevel() === 0) return;
     this.stop();
     const a = new Audio(`${BASE}audio/dialog/${dialogKey(speaker, text)}.mp3`);
+    a.volume = speechLevel();
     audioEl = a;
     const fallback = () => {
       if (audioEl !== a) return; // inzwischen abgebrochen oder ersetzt
