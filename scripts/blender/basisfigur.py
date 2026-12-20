@@ -1,15 +1,22 @@
 """
-Baut die Basisfigur des Spiels in Blender: Skelett, Körper und austauschbare Teile.
+Baut die Basisfigur des Spiels in Blender: Skelett und Körper, passend zu den Gelenkpunkten in
+src/characters/Figure.js (Hüfte bei z 0,6, Schulter bei z 1,2, Kopf bei z 1,58).
 
 Aufruf (Blender im Hintergrund, ohne Fenster):
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
       --python scripts/blender/basisfigur.py -- public/models/basisfigur.glb [vorschau.png]
 
-Die Figur ist etwa 1,6 Einheiten hoch (Füße bei z = 0, Scheitel bei z ~ 1,6). Die Teile sind eigene
-Objekte mit Namen, damit das Spiel Köpfe, Frisuren und Rüstungen einzeln ein- und ausblenden kann:
-  Kopf, Haare, Koerper, Ruestung_Brust, Arm_L, Arm_R, Bein_L, Bein_R, Stiefel_L, Stiefel_R
-Jedes Teil hängt an genau einem Knochen (Gewicht 1). Knochen: Huefte, Wirbel, Kopf, Arm_L,
-Arm_R, Bein_L, Bein_R.
+Koordinaten: Blender-Z ist die Höhe. Vorne ist -Y (wird beim Export zu +Z im Spiel).
+Die Figur ist etwa 1,95 hoch, wie der Baukasten.
+
+Knochen (Namen wie im Spiel verwendet):
+  Huefte (Wurzel) > Bein_L, Bein_R, Wirbel > Kopf, Arm_L, Arm_R
+
+Mesh-Teile, je an genau einem Knochen (Gewicht 1). Die Farben setzt das Spiel je Figur,
+die Namen steuern dabei die Zuordnung (Präfix Teil_):
+  Teil_Hueft_Hose, Teil_Koerper, Teil_Hals, Teil_Kopf, Teil_Arm_L, Teil_Arm_R,
+  Teil_Bein_L, Teil_Bein_R, Teil_Fuss_L, Teil_Fuss_R
+Haare, Hüte und Waffen bleiben im Spiel als eigene Objekte, weil es davon viele Varianten gibt.
 """
 
 import sys
@@ -27,7 +34,7 @@ if not OUT_GLB:
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def material(name, color, roughness=0.55):
+def material(name, color, roughness=0.5):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes['Principled BSDF']
@@ -36,15 +43,6 @@ def material(name, color, roughness=0.55):
     m.diffuse_color = (*color, 1.0)  # Farbe für die Vorschau (Workbench)
     return m
 
-
-MAT = {
-    'haut': material('Haut', (0.93, 0.78, 0.62)),
-    'haare': material('Haare', (0.32, 0.2, 0.12)),
-    'hemd': material('Hemd', (0.2, 0.42, 0.78)),
-    'hose': material('Hose', (0.22, 0.22, 0.28)),
-    'stiefel': material('Stiefel', (0.14, 0.1, 0.08)),
-    'ruestung': material('Ruestung', (0.72, 0.74, 0.8), roughness=0.3),
-}
 
 # ---------- Skelett ----------
 arm_data = bpy.data.armatures.new('Figur')
@@ -66,31 +64,43 @@ def bone(name, head, tail, parent=None):
     return b
 
 
-bone('Huefte', (0, 0, 0.78), (0, 0, 0.9))
+bone('Huefte', (0, 0, 0.6), (0, 0, 0.9))
 bone('Wirbel', (0, 0, 0.9), (0, 0, 1.25), 'Huefte')
-bone('Kopf', (0, 0, 1.25), (0, 0, 1.6), 'Wirbel')
-bone('Arm_L', (0.3, 0, 1.2), (0.32, 0, 0.82), 'Wirbel')
-bone('Arm_R', (-0.3, 0, 1.2), (-0.32, 0, 0.82), 'Wirbel')
-bone('Bein_L', (0.13, 0, 0.8), (0.13, 0, 0.05), 'Huefte')
-bone('Bein_R', (-0.13, 0, 0.8), (-0.13, 0, 0.05), 'Huefte')
+bone('Kopf', (0, 0, 1.58), (0, 0, 1.9), 'Wirbel')
+bone('Arm_L', (-0.31, 0, 1.2), (-0.31, 0, 0.76), 'Wirbel')
+bone('Arm_R', (0.31, 0, 1.2), (0.31, 0, 0.76), 'Wirbel')
+bone('Bein_L', (-0.115, 0, 0.6), (-0.115, 0, 0.35), 'Huefte')
+bone('Unterbein_L', (-0.115, 0, 0.35), (-0.115, 0, 0.1), 'Bein_L')
+bone('Bein_R', (0.115, 0, 0.6), (0.115, 0, 0.35), 'Huefte')
+bone('Unterbein_R', (0.115, 0, 0.35), (0.115, 0, 0.1), 'Bein_R')
 bpy.ops.object.mode_set(mode='OBJECT')
 
 
 # ---------- Teile ----------
-def part(name, kind, loc, dims, bone_name, mat):
-    """Erzeugt ein Teil, skaliert es, setzt Material, Gewicht und Armature-Modifier."""
+def part(name, kind, loc, dims, bone_name, bevel=0.0, smooth_level=0, rot=(0, 0, 0)):
+    """Erzeugt ein Teil, formt es, weich abgerundet, und hängt es an einen Knochen."""
     if kind == 'cube':
         bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
     elif kind == 'cyl':
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.5, depth=1, location=loc, vertices=20)
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.5, depth=1, location=loc, vertices=24)
     elif kind == 'sphere':
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.5, location=loc, segments=24, ring_count=16)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.5, location=loc, segments=32, ring_count=20)
     obj = bpy.context.active_object
-    obj.name = name
-    obj.data.name = name
+    obj.name = 'Teil_' + name  # Knochen und Teile haben so verschiedene Namen
+    obj.data.name = 'Teil_' + name
     obj.scale = dims
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    obj.data.materials.append(MAT[mat])
+    obj.rotation_euler = rot
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    if bevel:
+        mod = obj.modifiers.new('Abrunden', 'BEVEL')
+        mod.width = bevel
+        mod.segments = 3
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    if smooth_level:
+        mod = obj.modifiers.new('Glätten', 'SUBSURF')
+        mod.levels = smooth_level
+        mod.render_levels = smooth_level
+        bpy.ops.object.modifier_apply(modifier=mod.name)
     for poly in obj.data.polygons:
         poly.use_smooth = True
     vg = obj.vertex_groups.new(name=bone_name)
@@ -101,17 +111,68 @@ def part(name, kind, loc, dims, bone_name, mat):
     return obj
 
 
-part('Bein_L', 'cyl', (0.13, 0, 0.42), (0.18, 0.18, 0.75), 'Bein_L', 'hose')
-part('Bein_R', 'cyl', (-0.13, 0, 0.42), (0.18, 0.18, 0.75), 'Bein_R', 'hose')
-part('Stiefel_L', 'cube', (0.13, 0.02, 0.07), (0.2, 0.28, 0.16), 'Bein_L', 'stiefel')
-part('Stiefel_R', 'cube', (-0.13, 0.02, 0.07), (0.2, 0.28, 0.16), 'Bein_R', 'stiefel')
-part('Koerper', 'cube', (0, 0, 1.07), (0.44, 0.26, 0.4), 'Wirbel', 'hemd')
-part('Arm_L', 'cyl', (0.32, 0, 1.01), (0.13, 0.13, 0.44), 'Arm_L', 'hemd')
-part('Arm_R', 'cyl', (-0.32, 0, 1.01), (0.13, 0.13, 0.44), 'Arm_R', 'hemd')
-part('Kopf', 'sphere', (0, 0, 1.46), (0.2, 0.2, 0.22), 'Kopf', 'haut')
-part('Haare', 'sphere', (0, 0, 1.55), (0.215, 0.215, 0.13), 'Kopf', 'haare')
-# Austauschbare Rüstung: liegt über dem Hemd und kann im Spiel ausgeblendet werden.
-part('Ruestung_Brust', 'cube', (0, 0, 1.07), (0.5, 0.3, 0.44), 'Wirbel', 'ruestung')
+# Farben nur für die Vorschau. Im Spiel setzt Figure.js die Farben je Figur.
+MAT_PREVIEW = {
+    'haut': material('Haut', (0.93, 0.78, 0.62)),
+    'hemd': material('Hemd', (0.2, 0.42, 0.78)),
+    'hose': material('Hose', (0.22, 0.22, 0.28)),
+    'schuh': material('Schuh', (0.14, 0.1, 0.08)),
+}
+
+hips = part('Hueft_Hose', 'cube', (0, 0, 0.64), (0.46, 0.27, 0.14), 'Huefte', bevel=0.05)
+torso = part('Koerper', 'cyl', (0, 0, 0.98), (0.49, 0.31, 0.56), 'Wirbel')
+neck = part('Hals', 'cyl', (0, 0, 1.28), (0.19, 0.19, 0.08), 'Wirbel')
+head = part('Kopf', 'sphere', (0, 0, 1.58), (0.6, 0.57, 0.648), 'Kopf', smooth_level=1)
+arm_l = part('Arm_L', 'cyl', (-0.31, 0, 0.98), (0.156, 0.156, 0.44), 'Arm_L')
+arm_r = part('Arm_R', 'cyl', (0.31, 0, 0.98), (0.156, 0.156, 0.44), 'Arm_R')
+leg_l = part('Bein_L', 'cube', (-0.115, 0, 0.475), (0.21, 0.26, 0.25), 'Bein_L', bevel=0.04)
+leg_r = part('Bein_R', 'cube', (0.115, 0, 0.475), (0.21, 0.26, 0.25), 'Bein_R', bevel=0.04)
+shin_l = part('Unterbein_L', 'cube', (-0.115, 0, 0.225), (0.21, 0.26, 0.25), 'Unterbein_L', bevel=0.04)
+shin_r = part('Unterbein_R', 'cube', (0.115, 0, 0.225), (0.21, 0.26, 0.25), 'Unterbein_R', bevel=0.04)
+foot_l = part('Fuss_L', 'cube', (-0.115, -0.035, 0.1), (0.22, 0.33, 0.1), 'Unterbein_L', bevel=0.04)
+foot_r = part('Fuss_R', 'cube', (0.115, -0.035, 0.1), (0.22, 0.33, 0.1), 'Unterbein_R', bevel=0.04)
+
+# Vorschau-Farben
+for obj, key in [(hips, 'hose'), (torso, 'hemd'), (neck, 'haut'), (head, 'haut'),
+                 (arm_l, 'hemd'), (arm_r, 'hemd'), (leg_l, 'hose'), (leg_r, 'hose'),
+                 (shin_l, 'hose'), (shin_r, 'hose'), (foot_l, 'schuh'), (foot_r, 'schuh')]:
+    obj.data.materials.append(MAT_PREVIEW[key])
+
+# ---------- Gehzyklus ----------
+# 24 Bilder = ein Schritt-Paar (links und rechts), also eine Sekunde. Vorne ist -Y.
+# Positive Drehung um X schiebt den Fuß nach hinten, negative nach vorne.
+scene = bpy.context.scene
+scene.render.fps = 24
+scene.frame_start = 0
+scene.frame_end = 24
+rig.animation_data_create()
+
+
+def key_rot(bone_name, frames):
+    pb = rig.pose.bones[bone_name]
+    pb.rotation_mode = 'XYZ'
+    for frame, deg_or_rad in frames:
+        pb.rotation_euler = (deg_or_rad, 0, 0) if bone_name != 'Wirbel' else (0, 0, deg_or_rad)
+        pb.keyframe_insert('rotation_euler', frame=frame)
+
+
+def key_hip(frames):
+    pb = rig.pose.bones['Huefte']
+    for frame, z in frames:
+        pb.location = (0, 0, z)
+        pb.keyframe_insert('location', frame=frame)
+
+
+r = math.radians
+key_rot('Bein_L', [(0, r(-25)), (12, r(25)), (24, r(-25))])
+key_rot('Bein_R', [(0, r(25)), (12, r(-25)), (24, r(25))])
+key_rot('Unterbein_L', [(0, 0), (12, 0), (18, r(40)), (24, 0)])
+key_rot('Unterbein_R', [(0, 0), (6, r(40)), (12, 0), (24, 0)])
+key_hip([(0, 0), (6, 0.03), (12, 0), (18, 0.03), (24, 0)])
+key_rot('Wirbel', [(0, r(3.5)), (12, r(-3.5)), (24, r(3.5))])
+rig.animation_data.action.name = 'Gehen'
+rig.pose.bones['Huefte'].location = (0, 0, 0)
+scene.frame_set(0)
 
 # ---------- Export ----------
 bpy.ops.object.select_all(action='SELECT')
@@ -122,19 +183,21 @@ bpy.ops.export_scene.gltf(
     export_yup=True,
     export_apply=False,
     export_skins=True,
-    export_animations=False,
+    export_animations=True,
+    export_animation_mode='ACTIONS',
 )
 print('GLB geschrieben:', OUT_GLB)
 
 # ---------- Vorschau (optional) ----------
 if OUT_PNG:
+    import numpy as np
     cam_data = bpy.data.cameras.new('Kamera')
     cam = bpy.data.objects.new('Kamera', cam_data)
     bpy.context.collection.objects.link(cam)
-    cam.location = Vector((2.3, -3.3, 1.5))
-    target = Vector((0, 0, 0.85))
+    cam.location = Vector((2.6, -3.9, 1.6))
+    target = Vector((0, 0, 0.95))
     cam.rotation_euler = (target - cam.location).to_track_quat('-Z', 'Y').to_euler()
-    bpy.context.scene.camera = cam
+    scene.camera = cam
 
     sun_data = bpy.data.lights.new('Sonne', 'SUN')
     sun_data.energy = 3
@@ -142,16 +205,32 @@ if OUT_PNG:
     bpy.context.collection.objects.link(sun)
     sun.rotation_euler = (math.radians(50), 0, math.radians(35))
 
-    scene = bpy.context.scene
     scene.render.engine = 'BLENDER_WORKBENCH'
-    scene.render.resolution_x = 800
-    scene.render.resolution_y = 1000
+    scene.render.resolution_x = 500
+    scene.render.resolution_y = 700
     scene.render.image_settings.file_format = 'PNG'
-    scene.render.filepath = OUT_PNG
     scene.display.shading.light = 'STUDIO'
     scene.display.shading.color_type = 'MATERIAL'
     scene.display.shading.background_type = 'WORLD'
     scene.world = bpy.data.worlds.new('Welt')
     scene.world.color = (0.9, 0.92, 0.95)
-    bpy.ops.render.render(write_still=True)
+
+    tiles = []
+    for frame in (0, 6, 12, 18):
+        scene.frame_set(frame)
+        tmp = OUT_PNG + f'.{frame}.png'
+        scene.render.filepath = tmp
+        bpy.ops.render.render(write_still=True)
+        tiles.append(bpy.data.images.load(tmp))
+    w, h = tiles[0].size
+    arr = np.zeros((h, w * len(tiles), 4), dtype=np.float32)
+    for i, img in enumerate(tiles):
+        buf = np.empty(w * h * 4, dtype=np.float32)
+        img.pixels.foreach_get(buf)
+        arr[:, i * w:(i + 1) * w, :] = buf.reshape(h, w, 4)
+    sheet = bpy.data.images.new('Gehzyklus', w * len(tiles), h, alpha=True)
+    sheet.pixels.foreach_set(arr.ravel())
+    sheet.filepath_raw = OUT_PNG
+    sheet.file_format = 'PNG'
+    sheet.save()
     print('Vorschau geschrieben:', OUT_PNG)

@@ -25,7 +25,7 @@ Dieser Prototyp beweist das komplette Spielprinzip in **zwei** Gebieten (Grenzdo
 | Phase | Inhalt | Aufwand | Ergebnis |
 | --- | --- | --- | --- |
 | 1 | Bewegung, Kamera, erste 3D-Welt | 1–2 Wochen | ✅ im Prototyp enthalten, Feinschliff: Kamera-Kollision, Steuerung per Gamepad |
-| 2 | Figuren, Gegner, Kampfsystem | 2–3 Wochen | ✅ Kern enthalten; offen: echte GLB-Modelle, bessere Animationen, Status-Effekte (Gift, Brand) |
+| 2 | Figuren, Gegner, Kampfsystem | 2–3 Wochen | ✅ Kern enthalten; Körper der Figuren kommt als Blender-GLB mit Skelett und Knien (`public/models/basisfigur.glb`); der Gehzyklus ist aus Blender, Arme und Angriffe sind noch prozedural; offen: Angriffs- und Trefferanimation aus Blender, Köpfe/Frisuren/Rüstungen als Modelle, Gegner als GLB, Status-Effekte (Gift, Brand) |
 | 3 | Gruppe, Inventar, Fähigkeiten | 2–3 Wochen | ✅ Grundlage enthalten; offen: Ausrüstungsslots, Fähigkeitenbaum, Accessoires |
 | 4 | Quests, Dialoge, Spielgebiete | 3–4 Wochen | Teilweise; Gebietswechsel per Tor mit sichtbarer Vorschau ist umgesetzt; Level-Loader mit Datendateien und Lager am Brunnen sind umgesetzt; offen: Dialogsystem mit Verzweigungen, Gebiet 3 |
 | 5 | Bosse, Balancing, Sound, Polishing | 2–4 Wochen | Musik (synthetisch) ist umgesetzt; offen: Partikel, Kamerafahrten, Balancing mit Testspielern |

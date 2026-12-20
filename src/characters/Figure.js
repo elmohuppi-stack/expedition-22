@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 /**
- * Spielzeugfiguren-Baukasten.
- * Eigene Figuren mit typischen Spielzeug-Proportionen: großer Kopf, einfacher Körper, C-Hände.
- * Alles aus Grundformen – kein externes Modell nötig.
+ * Spielzeugfiguren.
+ * Der Körper kommt aus dem Blender-Modell public/models/basisfigur.glb (Skelett, siehe
+ * scripts/blender/basisfigur.py). Ist es nicht geladen, baut der Baukasten die Figur aus
+ * Grundformen. Kopf, Haare, Hüte und Waffen sind in beiden Fällen Grundformen.
  */
 
 const matCache = new Map();
@@ -123,11 +126,119 @@ function makeShield(color) {
   return g;
 }
 
+/* ------------------------- Basismodell aus Blender ------------------------- */
+
+const MODEL_URL = `${import.meta.env.BASE_URL}models/basisfigur.glb`;
+let figureTemplate = null;
+
 /**
- * Baut eine Spielzeugfigur.
- * @returns {{root:THREE.Group, body, head, armL, armR, legL, legR, handL, handR, height:number, kind:'figure'}}
+ * Lädt das Basismodell (scripts/blender/basisfigur.py) einmal beim Start. Gelingt das nicht,
+ * bleiben die Figuren aus dem Baukasten – das Spiel läuft also in jedem Fall.
  */
-export function makeFigure(o = {}) {
+export async function loadFigureModel() {
+  try {
+    const gltf = await new GLTFLoader().loadAsync(MODEL_URL);
+    normalizeRig(gltf);
+    figureTemplate = gltf.scene;
+    figureTemplate.animations = gltf.animations;
+  } catch (err) {
+    console.warn('Figurenmodell nicht geladen, nehme den Baukasten:', err);
+  }
+}
+
+/** Abstand der Hand unter dem Armgelenk im Baukasten. */
+const HAND_DROP = -0.48;
+/** Länge des Arm-Knochens im Modell (Schulter bis Handgelenk). */
+const MODEL_ARM_LEN = 0.44;
+
+/**
+ * Bringt die Knochen des Modells in die Ruhelage ohne Drehung (wie im Baukasten). Blender legt
+ * Knochen entlang ihrer Richtung an, und die Gelenke der Beine und Arme zeigen daher nach unten.
+ * Das würde jede Drehung im Spiel um 180° verschieben. Deshalb werden die Gelenkpunkte
+ * gleich gelassen, die Drehungen auf null gesetzt und die Gehanimation umgerechnet.
+ */
+function normalizeRig(gltf) {
+  const scene = gltf.scene;
+  scene.updateMatrixWorld(true);
+  const bones = [];
+  scene.traverse((o) => { if (o.isBone) bones.push(o); });
+  const headWorld = new Map(bones.map((b) => [b, b.getWorldPosition(new THREE.Vector3())]));
+  const restInv = new Map(bones.map((b) => [b.name, b.quaternion.clone().invert()]));
+
+  // Drehkanäle: Werte relativ zur alten Ruhelage in Werte relativ zur neuen umrechnen
+  for (const clip of gltf.animations) {
+    for (const tr of clip.tracks) {
+      if (!tr.name.endsWith('.quaternion')) continue;
+      const inv = restInv.get(tr.name.slice(0, -'.quaternion'.length));
+      if (!inv) continue;
+      const q = new THREE.Quaternion();
+      for (let i = 0; i < tr.values.length; i += 4) q.fromArray(tr.values, i).premultiply(inv).toArray(tr.values, i);
+    }
+  }
+
+  for (const b of bones) {
+    const parent = b.parent?.isBone ? b.parent : null;
+    b.quaternion.identity();
+    b.position.copy(headWorld.get(b));
+    if (parent) b.position.sub(headWorld.get(parent));
+  }
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.calculateInverses(); });
+}
+
+/** Figur aus dem Blender-Modell: Knochen statt Gruppen, Farben je Figur. */
+function bodyFromModel(o) {
+  const inst = cloneSkinned(figureTemplate);
+  const skin = o.skin ?? SKIN;
+  const shirt = o.shirt ?? 0xcc3333;
+  const pants = o.pants ?? 0x444444;
+  const shoes = o.shoes ?? 0x3b2a1e;
+  const colorOf = {
+    Teil_Kopf: skin, Teil_Hals: skin,
+    Teil_Koerper: shirt, Teil_Arm_L: o.sleeves ?? shirt, Teil_Arm_R: o.sleeves ?? shirt,
+    Teil_Hueft_Hose: pants, Teil_Bein_L: pants, Teil_Bein_R: pants,
+    Teil_Unterbein_L: pants, Teil_Unterbein_R: pants,
+    Teil_Fuss_L: shoes, Teil_Fuss_R: shoes,
+  };
+  inst.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.material = plastic(colorOf[obj.name] ?? 0x888888);
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+  });
+  const root = new THREE.Group();
+  root.add(inst);
+  const get = (name) => inst.getObjectByName(name);
+  // Ruhelage ist ohne Drehung, der Arm hängt nach unten: die Hand liegt am Ende des Knochens.
+  const mkHand = (arm) => {
+    const hand = new THREE.Group();
+    hand.position.y = -MODEL_ARM_LEN;
+    hand.add(mesh(G.hand, plastic(skin)));
+    arm.add(hand);
+    return hand;
+  };
+  const armL = get('Arm_L');
+  const armR = get('Arm_R');
+  // Gehen kommt aus dem Blender-Clip. Die Arme bleiben prozedural, weil Angriffe sie drehen.
+  const clip = figureTemplate.animations.find((c) => c.name === 'Gehen');
+  const mixer = clip ? new THREE.AnimationMixer(inst) : null;
+  const walk = clip ? mixer.clipAction(clip) : null;
+  return {
+    root,
+    body: get('Huefte'),
+    head: get('Kopf'),
+    armL, armR,
+    legL: get('Bein_L'),
+    legR: get('Bein_R'),
+    handL: mkHand(armL),
+    handR: mkHand(armR),
+    mixer,
+    walk,
+  };
+}
+
+/** Figur aus dem Baukasten (Rückfall, solange das Modell nicht geladen ist). */
+function bodyFromBlocks(o) {
   const skin = plastic(o.skin ?? SKIN);
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -144,9 +255,6 @@ export function makeFigure(o = {}) {
 
   const shirt = plastic(o.shirt ?? 0xcc3333);
   body.add(mesh(G.torso, shirt, 0, 0.98, 0));
-  if (o.accent) {
-    body.add(mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.06, 18).scale(1, 1, 0.64), plastic(o.accent), 0, 0.74, 0));
-  }
   body.add(mesh(G.neck, skin, 0, 1.28, 0));
 
   const armMat = plastic(o.sleeves ?? o.shirt ?? 0xcc3333);
@@ -156,7 +264,7 @@ export function makeFigure(o = {}) {
     arm.rotation.z = 0.12 * side;
     arm.add(mesh(G.arm, armMat));
     const hand = new THREE.Group();
-    hand.position.y = -0.48;
+    hand.position.y = HAND_DROP;
     hand.add(mesh(G.hand, skin));
     arm.add(hand);
     body.add(arm);
@@ -168,13 +276,22 @@ export function makeFigure(o = {}) {
   const head = new THREE.Group();
   head.position.y = 1.58;
   head.add(mesh(G.head, skin));
+  body.add(head);
+  return { root, body, head, armL, armR, legL, legR, handL, handR };
+}
+
+/** Kopf, Gürtel, Waffe und Schild – für beide Arten der Figur gleich. */
+function addFeatures(p, o) {
+  const { head, body, handL, handR, armL } = p;
+  if (o.accent) {
+    body.add(mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.06, 18).scale(1, 1, 0.64), plastic(o.accent), 0, 0.74, 0));
+  }
   head.add(mesh(G.eye, BLACK, -0.1, 0.04, 0.27));
   head.add(mesh(G.eye, BLACK, 0.1, 0.04, 0.27));
   head.add(mesh(G.smile, BLACK, 0, -0.06, 0.27));
   if (o.beard) head.add(mesh(new THREE.ConeGeometry(0.22, 0.45, 10), plastic(o.beard), 0, -0.3, 0.18));
   if (o.hairStyle) addHair(head, o.hairStyle, o.hair ?? 0x5a3a22);
   if (o.hat) addHat(head, o.hat, o.hatColor);
-  body.add(head);
 
   if (o.weapon) {
     const w = makeWeapon(o.weapon);
@@ -186,9 +303,17 @@ export function makeFigure(o = {}) {
     s.position.set(-0.05, -0.28, 0.16);
     armL.add(s);
   }
+}
 
-  root.scale.setScalar(o.scale ?? 1);
-  return { root, body, head, armL, armR, legL, legR, handL, handR, height: 1.95 * (o.scale ?? 1), kind: 'figure' };
+/**
+ * Baut eine Spielzeugfigur.
+ * @returns {{root:THREE.Group, body, head, armL, armR, legL, legR, handL, handR, height:number, kind:'figure'}}
+ */
+export function makeFigure(o = {}) {
+  const p = figureTemplate ? bodyFromModel(o) : bodyFromBlocks(o);
+  addFeatures(p, o);
+  p.root.scale.setScalar(o.scale ?? 1);
+  return { ...p, height: 1.95 * (o.scale ?? 1), kind: 'figure' };
 }
 
 /* ---------------------------------- Gegner ---------------------------------- */
@@ -341,15 +466,25 @@ export function animateModel(f, t, move = 0) {
   const s = Math.sin(t * 10);
   switch (f.kind) {
     case 'figure':
-      if (f.legL) {
+      if (f.walk) {
+        // Beine und Hüfte kommen aus dem Blender-Gehzyklus. Hält die Figur an, stoppt der Clip
+        // und gibt die Knochen wieder frei (Ruhestellung).
+        if (move > 0.05) {
+          if (!f.walk.isRunning()) f.walk.play();
+          f.walk.time = (t * 1.1) % f.walk.getClip().duration;
+          f.mixer.update(0);
+        } else if (f.walk.isRunning()) {
+          f.walk.stop();
+        }
+      } else if (f.legL) {
         f.legL.rotation.x = s * 0.6 * move;
         f.legR.rotation.x = -s * 0.6 * move;
+        f.body.position.y = Math.abs(s) * 0.05 * move + Math.sin(t * 2) * 0.01;
       }
       if (f.armL && !f.lockArms) {
         f.armL.rotation.x = -s * 0.5 * move;
         f.armR.rotation.x = s * 0.5 * move;
       }
-      f.body.position.y = Math.abs(s) * 0.05 * move + Math.sin(t * 2) * 0.01;
       break;
     case 'hopper':
       f.body.position.y = Math.abs(Math.sin(t * (move ? 9 : 3))) * (move ? 0.25 : 0.06);
