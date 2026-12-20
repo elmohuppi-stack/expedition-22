@@ -1,3 +1,5 @@
+import { AUDIO_DEFAULTS } from '../data/audio.js';
+
 const KEY = 'vergessene-expedition.save.v1';
 
 export const START_POS = { x: 0, z: 52 };
@@ -23,7 +25,7 @@ export function newState() {
     area: 'dorf',
     camp: { stash: {}, upgrades: [] },
     pos: { ...START_POS },
-    settings: { easy: false },
+    settings: { easy: false, audio: structuredClone(AUDIO_DEFAULTS) },
     playTime: 0,
   };
 }

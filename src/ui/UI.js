@@ -325,10 +325,37 @@ export class UI {
     }, { wide: true });
   }
 
+  /** Zeilen für Musik, Geräusche und Gespräche: an/aus und Lautstärke getrennt. */
+  audioRows(rebuild) {
+    const a = this.state.settings.audio;
+    const rows = [
+      ['musik', 'Musik', 'Hintergrundmusik, synthetisch'],
+      ['geraeusche', 'Geräusche', 'Schläge, Schritte, Sprünge, Truhen'],
+      ['gespraeche', 'Gespräche', 'Sprechzeilen der Figuren'],
+    ];
+    return [
+      h('p.muted', {}, 'Alle Einstellungen gelten sofort und werden mit dem Spielstand gespeichert.'),
+      ...rows.map(([key, label, hint]) => {
+        const p = a[key];
+        const pct = h('span.muted', { style: { minWidth: '3em', textAlign: 'right' } }, `${Math.round(p.lautstaerke * 100)} %`);
+        return h('div.row', {},
+          h('div.row-main', {}, h('b', {}, label), h('span.muted', {}, ` – ${hint}`)),
+          h('button.btn', { 'aria-pressed': String(p.an), onclick: () => { p.an = !p.an; this.game.applyAudio(); rebuild(); } }, p.an ? 'An' : 'Aus'),
+          h('input', {
+            type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(p.lautstaerke * 100)),
+            'aria-label': `${label}-Lautstärke`,
+            oninput: (e) => { p.lautstaerke = Number(e.target.value) / 100; pct.textContent = `${e.target.value} %`; this.game.applyAudio(false); },
+            onchange: () => this.game.applyAudio(true),
+          }),
+          pct);
+      }),
+    ];
+  }
+
   pause() {
     // Aktiver Reiter bleibt beim Neuaufbau des Panels erhalten; jedes Öffnen beginnt beim Menü.
     let tab = 'menu';
-    const TABS = [['menu', 'Menü'], ['tasten', 'Tastatur & Maus'], ['gamepad', 'Gamepad']];
+    const TABS = [['menu', 'Menü'], ['ton', 'Ton'], ['tasten', 'Tastatur & Maus'], ['gamepad', 'Gamepad']];
     const section = (title, items) => [h('h3', {}, title), h('ul.controls', {}, items.map((t) => h('li', {}, t)))];
 
     return this.panel('Pause', (rebuild) => [
@@ -344,6 +371,8 @@ export class UI {
         ),
         h('a.btn.overview', { href: OVERVIEW_URL, onclick: () => this.game.save() }, 'Zur Spieleübersicht ↗'),
       ) : null,
+
+      tab === 'ton' ? h('div.tab-body', {}, ...this.audioRows(rebuild)) : null,
 
       tab === 'tasten' ? h('div.tab-body', {},
         ...section('Erkunden', [
